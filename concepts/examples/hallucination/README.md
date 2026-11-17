@@ -1,5 +1,6 @@
 # 예시 세트: 환각 (hallucination)
 
+렌더 결과: `preview.mp4` (2026-11-18, 화풍 개선 전 확인용, 53초, LLM 비용 $0). 이후 영상은 저장소에 올리지 않는다.
 Claude Code가 손으로 작성, 사람 검토 3회 반영(대본 문맥 수정, 장 제목·꼬리표·진행 표시 없음, 핵심어는 팝업으로). 실제 검증기 통과.
 파일: `research.json`(근거 사실) · `plan.json`(개요) · `script.json`(대본) · `storyboard.json`(콘티)
 
