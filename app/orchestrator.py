@@ -1,0 +1,444 @@
+"""오케스트레이터: 상태머신으로 역할들을 순서대로 호출한다.
+
+  1. 자료조사·정보정리·핵심 파악  ingest → research          (CREATED → INGESTED → RESEARCHED)
+  2. 개요 작성                    outline                     (→ OUTLINED)
+  3. 스크립트 작성                write_script → fact_check → 사람 승인
+  4. 영상 생성                    narrate → direct → preview → 사람 장면 검토 → final_render
+
+각 단계는 산출물을 jobs/<id>/에 저장하고 상태를 SQLite에 기록한다.
+그래서 어느 단계에서 멈춰도(사람 승인 대기, 에러, 재시작) 그 상태부터 이어서 실행된다.
+사람 개입은 Approver 인터페이스로 받는다. CLI와 텔레그램 봇이 각각 구현한다.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+import re
+from pathlib import Path
+from typing import Protocol
+
+from app.adapters.llm import LLM, BudgetExceeded
+from app.adapters.parser import parse_source
+from app.adapters.tts import make_tts
+from app.agents import roles
+from app.render.catalog import shot_to_spec
+from app.job import Job, JobStore, State, load_config, ROOT
+from app.knowledge import concept_key
+from app.memory import AnalogyMemory
+from app.render import codegen, compose
+from app.schemas import (
+    FactReport,
+    Plan,
+    Research,
+    SceneAudio,
+    ScriptReview,
+    WebSource,
+    SceneSpec,
+    Script,
+    SourcePage,
+    Storyboard,
+    WordTiming,
+)
+
+log = logging.getLogger("pipeline")
+
+
+class Approver(Protocol):
+    def review_outline(self, plan: Plan, research: Research) -> tuple[str, str]:
+        """('approve'|'revise'|'cancel', 피드백). 새 비유(plan.analogy_is_new)는 여기서 승인받아야 기억된다."""
+
+    def review_script(self, script: Script, report: FactReport, review: ScriptReview | None = None) -> tuple[str, str]:
+        """('approve'|'revise'|'cancel', 피드백)"""
+
+    def review_storyboard(self, board: Storyboard, script: Script) -> tuple[str, dict[int, str], set[int]]:
+        """('approve'|'revise'|'cancel', 수정할 장면 번호 → 피드백, 대본 교체 제안을 받아들일 장면 번호)."""
+
+    def review_scenes(self, previews: dict[int, Path]) -> dict[int, str]:
+        """수정할 장면 번호 → 피드백. 비어 있으면 전부 승인."""
+
+    def escalate(self, message: str) -> None:
+        """사람이 판단해야 하는 실패를 알린다."""
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[\s.,!?·~\"'()]", "", s)
+
+
+def resolve_beats(spec: SceneSpec, words: list[WordTiming]) -> SceneSpec:
+    """at_word를 실제 음성의 단어 시작 시각(at_sec)으로 바꾼다. 못 찾으면 균등 배치."""
+    cursor, n = 0, len(spec.beats)
+    for i, beat in enumerate(spec.beats):
+        if beat.at_sec is not None:
+            continue
+        hit = None
+        if beat.at_word:
+            target = _norm(beat.at_word)
+            for j in range(cursor, len(words)):
+                if target and (target in _norm(words[j].word) or _norm(words[j].word) in target and
+                               len(_norm(words[j].word)) >= 2):
+                    hit = j
+                    break
+        if hit is not None:
+            beat.at_sec = words[hit].start
+            cursor = hit + 1
+        else:
+            beat.at_sec = round(spec.duration_sec * (i + 1) / (n + 1), 2)
+            log.warning("장면 %d: 단어 '%s'를 못 찾아 %.1fs에 배치", spec.scene_id, beat.at_word, beat.at_sec)
+    return spec
+
+
+class Pipeline:
+    def __init__(self, approver: Approver, cfg: dict | None = None):
+        self.cfg = cfg or load_config()
+        self.store = JobStore(ROOT / self.cfg["paths"]["db"])
+        self.jobs_dir = ROOT / self.cfg["paths"]["jobs_dir"]
+        self.approver = approver
+        self.tts = make_tts(self.cfg["tts"])
+        self.llm = LLM(self.cfg)
+        self.memory = AnalogyMemory(ROOT / self.cfg["paths"].get("memory", "memory/analogies.json"))
+
+    # ---------- 진입점 ----------
+    def create(self, source: Path, concept: str) -> str:
+        return self.store.create(concept, str(source.resolve()))
+
+    def run(self, job_id: str) -> State:
+        row = self.store.get(job_id)
+        job = Job(job_id, row["concept"], Path(row["source"]), self.jobs_dir)
+        state = State(row["state"])
+        steps = {
+            State.CREATED: self.ingest,
+            State.INGESTED: self.research,
+            State.RESEARCHED: self.outline,
+            State.OUTLINED: self.await_outline_approval,
+            State.AWAIT_OUTLINE_APPROVAL: self.await_outline_approval,
+            State.SCRIPTED: self.fact_check,
+            State.FACT_CHECKED: self.await_script_approval,
+            State.AWAIT_SCRIPT_APPROVAL: self.await_script_approval,
+            State.STORYBOARDED: self.await_storyboard_approval,
+            State.AWAIT_STORYBOARD_APPROVAL: self.await_storyboard_approval,
+            State.VOICED: self.direct,
+            State.SPECCED: self.preview,
+            State.PREVIEWED: self.await_scene_review,
+            State.AWAIT_SCENE_REVIEW: self.await_scene_review,
+            State.FINAL_RENDERED: self.done,
+        }
+        while state in steps:
+            log.info("[%s] %s", job_id, state.value)
+            try:
+                state = steps[state](job)
+            except (BudgetExceeded, ValueError) as e:
+                # 예산 초과, LLM 출력이 계속 검증에 실패 → 사람이 판단
+                self.approver.escalate(str(e))
+                self.store.set_state(job_id, State.ESCALATED, str(e)[:500])
+                return State.ESCALATED
+            self.store.set_state(job_id, state)
+        return state
+
+    # ---------- 단계 ----------
+    def ingest(self, job: Job) -> State:
+        pages = parse_source(job.source, job.dir)
+        job.save("pages", pages)
+        return State.INGESTED
+
+    def _pages(self, job: Job) -> list[SourcePage]:
+        return job.load_list("pages", SourcePage)
+
+    # ----- 1단계: 자료조사·정보정리·핵심 파악 -----
+    def research(self, job: Job) -> State:
+        research = roles.researcher(self.cfg, self.llm, job, job.concept, self._pages(job))
+        web: list[WebSource] = []
+        if roles.needs_web(self.cfg, research):  # 참고자료로 부족할 때만 믿을 만한 도메인에서 보충
+            research, web = roles.web_supplement(self.cfg, self.llm, job, research)
+            log.info("웹 보충 조사: 사실 %d개, 출처 %d곳", sum(f.source.startswith("web:") for f in research.facts),
+                     len(web))
+        job.save("research", research)
+        job.save("web_sources", web)
+        return State.RESEARCHED
+
+    def _web(self, job: Job) -> list[WebSource]:
+        return job.load_list("web_sources", WebSource) if job.has("web_sources") else []
+
+    # ----- 2단계: 개요 작성 -----
+    def outline(self, job: Job, feedback: str | None = None) -> State:
+        previous = job.load("plan", Plan) if feedback and job.has("plan") else None
+        job.save("plan", roles.outliner(self.cfg, self.llm, job, job.load("research", Research), self.memory,
+                                        feedback, previous))
+        return State.OUTLINED
+
+    def await_outline_approval(self, job: Job) -> State:
+        """사람이 영상의 방향(핵심 메시지, 비유, 장면 구성)을 정하는 곳. 대본 전이라 고치는 비용이 가장 싸다."""
+        plan = job.load("plan", Plan)
+        decision, feedback = self.approver.review_outline(plan, job.load("research", Research))
+        if decision == "cancel":
+            return State.CANCELLED
+        if decision == "revise":
+            return self.outline(job, feedback)  # 수정된 개요로 다시 승인 단계로
+        job.save("plan", plan.model_copy(update={"analogy_approved": True}))
+        return self.write_script(job)
+
+    # ----- 3단계: 스크립트 작성 -----
+
+    def write_script(self, job: Job, feedback: str | None = None) -> State:
+        """대본 작가 ↔ 편집장 루프. 편집장(상위 모델)이 기준 미달로 보면 검토 내용을 들고 작가가 다시 쓴다."""
+        plan, research = job.load("plan", Plan), job.load("research", Research)
+        previous = job.load("script", Script) if feedback and job.has("script") else None
+        script = roles.scriptwriter(self.cfg, self.llm, job, plan, research, feedback, previous)
+        rcfg = self.cfg.get("review", {})
+        rounds, threshold = rcfg.get("max_rounds", 2), rcfg.get("pass_score", 4)
+        review = None
+        for i in range(rounds + 1):
+            review = roles.reviewer(self.cfg, self.llm, job, plan, script, self._pages(job), feedback,
+                                    self._web(job))
+            log.info("편집장 검토 %d: 훅 %d 이해 %d 흐름 %d 개요 %d", i + 1, review.hook, review.clarity,
+                     review.flow, review.outline_fit)
+            if review.passed(threshold) or i == rounds:
+                break
+            script = roles.scriptwriter(self.cfg, self.llm, job, plan, research,
+                                        roles.review_to_feedback(review, feedback), script)
+        job.save("script", script)
+        job.save("review", review)  # 마지막 검토(통과 못 했으면 사람이 그 사실을 보고 판단)
+        return State.SCRIPTED
+
+    def fact_check(self, job: Job) -> State:
+        """팩트체크는 편집장 검토에 포함돼 있다. 마지막 검토의 사실 지적을 사람 승인 화면용으로 저장만 한다."""
+        review = job.load("review", ScriptReview) if job.has("review") else None
+        job.save("factcheck", FactReport(issues=review.fact_issues if review else []))
+        return State.FACT_CHECKED
+
+    def await_script_approval(self, job: Job) -> State:
+        script, report = job.load("script", Script), job.load("factcheck", FactReport)
+        review = job.load("review", ScriptReview) if job.has("review") else None
+        decision, feedback = self.approver.review_script(script, report, review)
+        if decision == "cancel":
+            return State.CANCELLED
+        if decision == "revise":
+            self.write_script(job, feedback)
+            return self.fact_check(job)  # 수정된 대본으로 다시 승인 단계로
+        return self.storyboard(job)
+
+    # ----- 4단계: 화면 구성(콘티) -----
+    def storyboard(self, job: Job, feedback: dict[int, str] | None = None) -> State:
+        """대본이 확정된 뒤 장면마다 화면 하나의 구성(관계, 구도, 주인공, 쌓이는 순서)을 계획한다."""
+        previous = job.load("storyboard", Storyboard) if feedback and job.has("storyboard") else None
+        board = roles.storyboarder(self.cfg, self.llm, job, job.load("plan", Plan), job.load("script", Script),
+                                   feedback, previous)
+        job.save("storyboard", board)
+        return State.STORYBOARDED
+
+    def await_storyboard_approval(self, job: Job) -> State:
+        """사람이 화면 구성을 렌더 전에 확정한다. 텍스트 콘티라 고치는 비용이 영상보다 훨씬 싸다.
+        콘티의 대본 문장 교체 제안은 여기서 고른다: 받아들이면 그 문장만 바꿔 끼우고(LLM 호출 없음),
+        거절하면 그 장면만 원문 기준으로 콘티를 다시 짠다."""
+        board, script = job.load("storyboard", Storyboard), job.load("script", Script)
+        decision, feedback, accepted = self.approver.review_storyboard(board, script)
+        if decision == "cancel":
+            return State.CANCELLED
+        if decision == "revise" and feedback:
+            return self.storyboard(job, feedback)  # 고친 콘티로 다시 승인 단계로
+        rejected = {sh.scene_id: "대본 문장은 그대로 둔다. rewrite 없이 원문 기준으로 다시 짠다."
+                    for sh in board.shots if sh.rewrite and sh.scene_id not in accepted}
+        if rejected:
+            return self.storyboard(job, rejected)
+        changed = False
+        for sh in board.shots:
+            if sh.rewrite and sh.scene_id in accepted:
+                sc = next(s for s in script.scenes if s.scene_id == sh.scene_id)
+                sc.narration = sc.narration.replace(sh.rewrite.old, sh.rewrite.new, 1)
+                sh.rewrite = None
+                changed = True
+        if changed:
+            job.save("script", script)
+            job.save("storyboard", board)
+        return self.narrate(job)
+
+    # ----- 4단계: 영상 생성 -----
+    def _synthesize(self, job: Job, script: Script) -> list[SceneAudio]:
+        audios = []
+        try:  # 전체를 한 번에 읽혀 장면 사이도 매끄럽게
+            from app.adapters.tts import synthesize_scenes
+            for sc, (out, duration, words) in zip(script.scenes, synthesize_scenes(
+                    self.tts, [s.narration for s in script.scenes], job.dir / "audio")):
+                audios.append(SceneAudio(scene_id=sc.scene_id, path=str(out), duration=duration, words=words))
+        except Exception as e:
+            log.warning("한 번에 합성 실패, 장면별 합성으로 대체: %s", e)
+            audios = []
+        for sc in script.scenes if not audios else []:
+            out = job.dir / "audio" / f"scene_{sc.scene_id:02d}.mp3"
+            try:
+                duration, words = self.tts.synthesize(sc.narration, out)
+            except Exception as e:  # 네트워크 문제 등 → 무음으로라도 파이프라인은 계속
+                log.warning("TTS 실패(%s), 무음으로 대체: %s", self.tts.name, e)
+                from app.adapters.tts import SilentTTS
+                duration, words = SilentTTS().synthesize(sc.narration, out)
+            audios.append(SceneAudio(scene_id=sc.scene_id, path=str(out), duration=duration, words=words))
+        return audios
+
+    def narrate(self, job: Job) -> State:
+        script = job.load("script", Script)
+        vcfg = self.cfg["video"]
+        audios = self._synthesize(job, script)
+        total = sum(a.duration for a in audios)
+        # 최대 길이를 넘으면 말을 빠르게 해서 다시 합성한다(edge처럼 속도를 조절할 수 있는 엔진만, 최대 +25%)
+        for _ in range(2):
+            rate = getattr(self.tts, "rate", None)
+            if total <= vcfg["max_sec"] or not isinstance(rate, str):
+                break
+            cur = int(rate.rstrip("%"))
+            need = min(25, cur + math.ceil((total / (vcfg["max_sec"] - 1.0) - 1) * 100) + 1)
+            if need <= cur:
+                break
+            log.warning("전체 길이 %.1fs > %ss → 말 빠르기 %s → %+d%%로 다시 합성", total, vcfg["max_sec"], rate, need)
+            self.tts.rate = f"{need:+d}%"
+            audios = self._synthesize(job, script)
+            total = sum(a.duration for a in audios)
+        job.save("audio", audios)
+
+        plan = job.load("plan", Plan)
+        if total > vcfg["max_sec"]:
+            # 속도를 올려도 넘으면 사람에게 넘긴다(대본을 줄여야 한다)
+            self.approver.escalate(f"음성 길이 {total:.1f}s가 최대 {vcfg['max_sec']}s를 넘습니다. 대본을 줄여 주세요.")
+            return State.ESCALATED
+        if not plan.is_simple and total < vcfg["min_sec"]:
+            log.warning("전체 길이 %.1fs가 최소 %ss보다 짧음", total, vcfg["min_sec"])
+        return State.VOICED
+
+    def direct(self, job: Job, feedback: dict[int, str] | None = None) -> State:
+        """콘티 → 템플릿 명세. 콘티가 있으면 LLM 없이 코드로 바꾼다(장면 수정 요청은 그 장면 콘티만 다시 짠다).
+        콘티가 없는 옛 작업만 Director(LLM)를 쓴다."""
+        script = job.load("script", Script)
+        audios = {a.scene_id: a for a in job.load_list("audio", SceneAudio)}
+        if job.has("storyboard"):
+            if feedback:
+                board = roles.storyboarder(self.cfg, self.llm, job, job.load("plan", Plan), script, feedback,
+                                           job.load("storyboard", Storyboard))
+                job.save("storyboard", board)
+            board = job.load("storyboard", Storyboard)
+            specs = [shot_to_spec(sh, audios[sh.scene_id].duration) for sh in board.shots]
+        else:
+            previous = job.load_list("specs", SceneSpec) if job.has("specs") else None
+            specs = roles.director(self.cfg, self.llm, job, script, {k: v.duration for k, v in audios.items()},
+                                   previous, feedback)
+            if previous and feedback:  # 피드백 받은 장면만 교체
+                keep = {s.scene_id: s for s in previous}
+                keep.update({s.scene_id: s for s in specs if s.scene_id in feedback})
+                specs = [keep[k] for k in sorted(keep)]
+        specs = [resolve_beats(s, audios[s.scene_id].words) for s in specs]
+        job.save("specs", specs)
+        return State.SPECCED
+
+    def _render_scene(self, job: Job, spec: SceneSpec, final: bool) -> Path:
+        v = self.cfg["video"]
+        w, h = (v["width"], v["height"]) if final else (v["preview_width"], v["preview_height"])
+        sub = "final" if final else "preview"
+        out = job.dir / sub / f"scene_{spec.scene_id:02d}.mp4"
+        return codegen.render(spec, job.dir / "scenes", out, w, h, v["fps"], v["font"])
+
+    # ----- HTML 렌더러(HyperFrames): 영상 한 편으로 렌더, 검토는 장면별 정지 화면 -----
+    def _html(self) -> bool:
+        return self.cfg["video"].get("renderer", "manim") == "html"
+
+    def _html_build(self, job: Job) -> tuple[Path, list[SceneSpec], dict[int, SceneAudio]]:
+        from app.render import hyper
+
+        specs = job.load_list("specs", SceneSpec)
+        audios = {a.scene_id: a for a in job.load_list("audio", SceneAudio)}
+        project = job.dir / "html"
+        hyper.build(specs, audios, project)
+        return project, specs, audios
+
+    def _html_video(self, job: Job, quality: str, out: Path) -> Path:
+        """HTML 프로젝트를 렌더하고 자막(상자)과 음량 정규화를 입힌다."""
+        from app.render import hyper
+
+        project, specs, audios = self._html_build(job)
+        raw = hyper.render(project, out.with_name(out.stem + "_raw.mp4"), quality)
+        sa, durs = [audios[s.scene_id] for s in specs], [s.duration_sec for s in specs]
+        compose.write_srt(sa, [], out.with_suffix(".srt"), durs)
+        ass = compose.write_ass(sa, [], out.with_suffix(".ass"), self.cfg["video"]["font"], durs)
+        return compose.finalize(raw, ass, out)
+
+    def _html_preview(self, job: Job) -> State:
+        """검사(무료) → 장면별 정지 화면(사람 검토용) → 저화질 미리보기 영상. 비전 Critic은 쓰지 않는다."""
+        from app.render import hyper
+
+        project, specs, _ = self._html_build(job)
+        errs = hyper.check(project)
+        if errs:
+            self.approver.escalate(f"HTML 검사 오류: {errs[:5]}")
+            return State.ESCALATED
+        hyper.stills(project, specs, job.dir / "preview")
+        self._html_video(job, "draft", job.dir / "preview" / "preview.mp4")
+        return State.PREVIEWED
+
+    def preview(self, job: Job, only: set[int] | None = None) -> State:
+        """장면별 저화질 렌더 + Critic. 실패하면 재시도, 상한을 넘으면 사람에게 넘긴다."""
+        if self._html():
+            return self._html_preview(job)
+        max_try = self.cfg["budget"]["max_repair_attempts"]
+        narration = {s.scene_id: s.narration for s in job.load("script", Script).scenes}
+        repairable = self.cfg["agents"]["director"]["mode"] != "stub"
+        scene_ids = [s.scene_id for s in job.load_list("specs", SceneSpec)]
+        for sid in scene_ids:
+            if only and sid not in only:
+                continue
+            problems: list[str] = []
+            for attempt in range(1, max_try + 1):
+                spec = next(s for s in job.load_list("specs", SceneSpec) if s.scene_id == sid)
+                try:
+                    path = self._render_scene(job, spec, final=False)
+                    # 배치 검사(겹침·안전 영역)는 렌더 중에 공짜로 나온다. 문제가 있으면 비전 Critic은 건너뛴다
+                    problems = codegen.layout_issues(spec, job.dir / "scenes")
+                    if not problems:
+                        verdict = roles.critic(self.cfg, self.llm, job, spec, path, narration[sid])
+                        problems = verdict.problems
+                except codegen.RenderError as e:
+                    problems = [f"렌더 에러: {str(e)[-500:]}"]
+                if not problems:
+                    break
+                log.warning("장면 %d 시도 %d 실패: %s", sid, attempt, problems)
+                if repairable and attempt < max_try:
+                    # Coder는 템플릿에서 결정적으로 코드를 만들므로, 고칠 곳은 장면 명세다
+                    self.direct(job, {sid: " / ".join(problems)})
+            if problems:
+                self.approver.escalate(f"장면 {spec.scene_id}이 {max_try}회 실패했습니다: {problems}")
+                return State.ESCALATED
+        return State.PREVIEWED
+
+    def await_scene_review(self, job: Job) -> State:
+        specs = job.load_list("specs", SceneSpec)
+        ext = "png" if self._html() else "mp4"  # HTML 렌더러는 장면별 정지 화면 + 전체 미리보기(preview/preview.mp4)
+        previews = {s.scene_id: job.dir / "preview" / f"scene_{s.scene_id:02d}.{ext}" for s in specs}
+        feedback = self.approver.review_scenes(previews)
+        if feedback:
+            self.direct(job, feedback)
+            state = self.preview(job, only=set(feedback))
+            return State.AWAIT_SCENE_REVIEW if state == State.PREVIEWED else state
+        return self.final_render(job)
+
+    def final_render(self, job: Job) -> State:
+        if self._html():
+            self._html_video(job, "standard", job.dir / "final.mp4")
+            return State.FINAL_RENDERED
+        specs = job.load_list("specs", SceneSpec)
+        audios = {a.scene_id: a for a in job.load_list("audio", SceneAudio)}
+        parts = []
+        for spec in specs:
+            video = self._render_scene(job, spec, final=True)
+            parts.append(compose.mux_scene(video, Path(audios[spec.scene_id].path),
+                                           job.dir / "final" / f"part_{spec.scene_id:02d}.mp4"))
+        joined = compose.concat(parts, job.dir / "final" / "joined.mp4")
+        scene_audios = [audios[s.scene_id] for s in specs]
+        compose.write_srt(scene_audios, parts, job.dir / "final" / "subs.srt")  # 업로드용
+        ass = compose.write_ass(scene_audios, parts, job.dir / "final" / "subs.ass", self.cfg["video"]["font"])
+        compose.finalize(joined, ass, job.dir / "final.mp4")
+        return State.FINAL_RENDERED
+
+    def done(self, job: Job) -> State:
+        plan = job.load("plan", Plan)
+        # 완성된 영상의 비유만 기억한다. stub 실행(고정 결과)은 기억을 오염시키지 않게 건너뛴다.
+        # 사람이 개요에서 승인한 비유만 기억한다(잘못된 비유가 이후 모든 영상에 퍼지지 않게).
+        if plan.analogy and plan.analogy_approved and self.cfg["agents"]["outliner"]["mode"] != "stub":
+            self.memory.record(concept_key(plan.concept), plan.concept, plan.analogy, plan.analogy_breaks, job.id)
+        log.info("완성: %s (LLM 비용 $%.4f)", job.dir / "final.mp4", job.total_cost())
+        return State.DONE

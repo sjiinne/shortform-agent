@@ -1,0 +1,185 @@
+{
+  "concept": "RAG",
+  "core_idea": "AI가 답하기 전에 관련 자료를 검색해 함께 읽게 해서, 학습하지 않은 자료에도 근거를 대며 답하게 하는 방법이다.",
+  "summary": "LLM은 학습 시점 이후의 정보와 비공개 데이터를 알지 못하고, 모르는 것을 그럴듯하게 지어내는 환각이 생길 수 있다. RAG는 질문이 들어오면 외부 지식저장소에서 관련 문서 조각을 찾아 프롬프트에 넣고, 그 근거 안에서 답하며 출처를 표시하게 한다. 비유하면 오픈북 시험으로, 책을 펴놓고 페이지를 인용하며 답하는 방식이다. 문서를 통째로 넣는 대신 필요한 조각만 찾아 넣기 때문에 컨텍스트 윈도우 한계와 비용 문제도 줄어든다. 다만 검색이 엉뚱한 근거를 가져오면 답도 틀어지므로 검색 품질이 관건이다.",
+  "facts": [
+    {
+      "id": "F1",
+      "statement": "LLM은 학습 시점 이후의 정보와 인터넷에 없는 비공개 데이터를 알지 못한다.",
+      "kind": "prerequisite",
+      "source": "p.3",
+      "importance": 3
+    },
+    {
+      "id": "F2",
+      "statement": "RAG는 응답을 만들기 전에 학습 데이터 바깥의 신뢰할 수 있는 지식저장소에서 관련 자료를 검색해 그 근거를 바탕으로 답하게 하는 기법이다.",
+      "kind": "definition",
+      "source": "p.13",
+      "importance": 3
+    },
+    {
+      "id": "F3",
+      "statement": "RAG는 시험에 비유하면 책을 펴놓고 페이지를 인용하며 답하는 오픈북 방식이다.",
+      "kind": "definition",
+      "source": "p.13",
+      "importance": 2
+    },
+    {
+      "id": "F4",
+      "statement": "RAG의 과정은 검색(Retrieval), 증강(Augmented), 생성(Generation)으로 나뉜다. 검색은 외부 저장소에서 근거를 찾고, 증강은 찾은 근거를 프롬프트에 넣고, 생성은 그 근거 안에서 답과 출처를 만든다.",
+      "kind": "key_point",
+      "source": "p.13",
+      "importance": 3
+    },
+    {
+      "id": "F5",
+      "statement": "RAG는 질문과 관련된 문서 조각을 찾아 함께 읽게 하므로, 문서를 통째로 프롬프트에 넣는 방식보다 비용과 지연이 적고 중간에 묻힌 정보를 놓치는 문제도 줄일 수 있다.",
+      "kind": "key_point",
+      "source": "p.3",
+      "importance": 2
+    },
+    {
+      "id": "F6",
+      "statement": "RAG는 학습하지 않은 회사 문서나 최신 자료로도 답할 수 있다.",
+      "kind": "key_point",
+      "source": "개념지식",
+      "importance": 3
+    },
+    {
+      "id": "F7",
+      "statement": "RAG를 사용하면 답변마다 근거 문서와 쪽수를 붙일 수 있어, 사용자가 답이 맞는지 직접 확인할 수 있다.",
+      "kind": "key_point",
+      "source": "p.31",
+      "importance": 3
+    },
+    {
+      "id": "F8",
+      "statement": "RAG의 정의는 AI가 답하기 전에 관련 자료를 먼저 찾아와 함께 읽게 해서 자료에 근거한 답을 만들게 하는 방법이다.",
+      "kind": "definition",
+      "source": "개념지식",
+      "importance": 3
+    },
+    {
+      "id": "F9",
+      "statement": "RAG는 질문과 관련된 조각을 찾아 넣으므로 모델의 기억 대신 눈앞의 근거 텍스트에서 답을 조립하게 된다.",
+      "kind": "key_point",
+      "source": "p.31",
+      "importance": 2
+    },
+    {
+      "id": "F10",
+      "statement": "RAG 파이프라인은 청킹, 임베딩, 인덱싱, 검색, 생성의 다섯 단계로 이루어진다.",
+      "kind": "key_point",
+      "source": "p.25",
+      "importance": 3
+    },
+    {
+      "id": "F11",
+      "statement": "청킹은 문서를 문단이나 N토큰 같은 검색 단위로 나누는 단계이며, 이웃 조각과 일부 겹치게 자르기도 한다.",
+      "kind": "key_point",
+      "source": "p.26",
+      "importance": 2
+    },
+    {
+      "id": "F12",
+      "statement": "임베딩은 각 청크를 의미를 나타내는 숫자 벡터로 바꾸는 단계이며, 청크 하나당 벡터 하나가 만들어진다.",
+      "kind": "key_point",
+      "source": "p.27",
+      "importance": 3
+    },
+    {
+      "id": "F13",
+      "statement": "인덱싱은 벡터와 원문, 출처 메타데이터를 벡터 DB에 저장해 빠르게 찾을 수 있게 만드는 단계이다.",
+      "kind": "key_point",
+      "source": "p.28",
+      "importance": 2
+    },
+    {
+      "id": "F14",
+      "statement": "검색 단계에서는 질문을 벡터로 바꾼 뒤 의미가 가까운 상위 K개 청크를 회수한다.",
+      "kind": "key_point",
+      "source": "p.29",
+      "importance": 3
+    },
+    {
+      "id": "F15",
+      "statement": "생성 단계에서는 회수한 근거를 질문 앞에 붙이고, 근거에 없으면 확인필요라고 답하라는 지시를 함께 준다.",
+      "kind": "key_point",
+      "source": "p.30",
+      "importance": 2
+    },
+    {
+      "id": "F16",
+      "statement": "색인은 문서가 바뀔 때만 다시 만들면 되고, 질의는 만들어진 색인을 읽기만 한다.",
+      "kind": "key_point",
+      "source": "p.24",
+      "importance": 1
+    },
+    {
+      "id": "F17",
+      "statement": "RAG를 쓰면 AI가 문서를 학습해서 기억하는 것은 아니다. 질문할 때마다 관련 부분을 찾아서 함께 읽게 할 뿐이다.",
+      "kind": "misconception",
+      "source": "개념지식",
+      "importance": 3
+    },
+    {
+      "id": "F18",
+      "statement": "RAG를 쓰면 환각이 완전히 없어지는 것은 아니다. 줄어들지만 엉뚱한 자료를 찾아오거나 자료를 잘못 읽으면 여전히 틀릴 수 있다.",
+      "kind": "misconception",
+      "source": "개념지식",
+      "importance": 3
+    },
+    {
+      "id": "F19",
+      "statement": "RAG는 검색이 엉뚱한 근거를 가져오면 답도 엉뚱해지므로 만능이 아니다.",
+      "kind": "limit",
+      "source": "p.31",
+      "importance": 3
+    },
+    {
+      "id": "F20",
+      "statement": "지식이 바뀌어도 문서를 갱신하고 다시 색인하면 되므로, 모델을 다시 학습시키지 않아도 지식을 최신으로 유지할 수 있다.",
+      "kind": "key_point",
+      "source": "p.31",
+      "importance": 2
+    },
+    {
+      "id": "F21",
+      "statement": "RAG 품질은 검색 품질에 달려 있어서, 여기서 못 찾으면 생성 단계도 실패한다.",
+      "kind": "limit",
+      "source": "p.29",
+      "importance": 3
+    },
+    {
+      "id": "F22",
+      "statement": "임베딩 전제 개념: 임베딩은 문서의 의미를 숫자 벡터로 바꿔 저장하는 것으로, 의미가 비슷한 내용을 검색할 수 있게 한다.",
+      "kind": "prerequisite",
+      "source": "p.3",
+      "importance": 2
+    },
+    {
+      "id": "F23",
+      "statement": "컨텍스트 윈도우 전제 개념: 컨텍스트 윈도우는 한 번에 다룰 수 있는 입력 양이 유한하며, 문서를 많이 넣을수록 비용과 지연이 늘어난다.",
+      "kind": "prerequisite",
+      "source": "p.3",
+      "importance": 2
+    },
+    {
+      "id": "F24",
+      "statement": "실무에서는 30일 후에도 필요한 정보는 외부 저장소에 두고, 필요 없는 것은 컨텍스트에서만 쓰고 버리는 기준을 쓴다.",
+      "kind": "example",
+      "source": "p.10",
+      "importance": 1
+    }
+  ],
+  "prerequisites": [
+    "컨텍스트 윈도우",
+    "임베딩"
+  ],
+  "gaps": [
+    "참고자료에 제품별 벡터 DB 소개(Weaviate, Chroma, FAISS, Pinecone, Milvus)가 있으나 제품 특성과 출시 정보는 빠르게 바뀌므로 영상에서 제외하는 것이 좋다.",
+    "하이브리드 검색과 리랭킹은 참고자료에 제목만 나오고 설명이 없어 영상에서 구체적으로 다루기 어렵다.",
+    "Dify 실습 화면 설정 방법은 제품 버전에 따라 달라질 수 있어 영상에서 피해야 한다.",
+    "참고자료의 청크 겹침 비율(10~20%)과 임베딩 차원(1024)은 예시 수치이므로 일반 규칙처럼 말하지 않는다."
+  ]
+}

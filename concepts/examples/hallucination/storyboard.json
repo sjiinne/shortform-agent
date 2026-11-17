@@ -1,0 +1,531 @@
+{
+  "concept": "환각",
+  "example_on_screen": "우리 동네 맛집 알려줘",
+  "shots": [
+    {
+      "scene_id": 1,
+      "relation": {
+        "type": "dialogue",
+        "statement": "맛집을 물었더니 AI가 없는 가게를 지어냈다",
+        "elements": [
+          "맛집을",
+          "가게를"
+        ]
+      },
+      "layout": "Chapter:chat",
+      "focus": "AI의 틀린 답",
+      "params": {
+        "stage": {
+          "messages": [
+            {
+              "who": "user",
+              "text": "우리 동네 맛집 알려줘"
+            },
+            {
+              "who": "ai",
+              "text": "솔밭식당! 역 앞 3번 출구예요"
+            }
+          ]
+        }
+      },
+      "on_screen": [
+        "맛집을",
+        "가게를"
+      ],
+      "build": [
+        {
+          "at_word": "AI한테",
+          "what": "사용자 질문 말풍선",
+          "action": "show",
+          "args": {
+            "index": 0
+          }
+        },
+        {
+          "at_word": "없는",
+          "what": "AI 답 말풍선",
+          "action": "show",
+          "args": {
+            "index": 1
+          }
+        },
+        {
+          "at_word": "알려",
+          "what": "AI 답에 빨간 X",
+          "action": "wrong",
+          "args": {
+            "index": 1
+          }
+        }
+      ],
+      "carry": "질문 문구 '우리 동네 맛집 알려줘'가 마지막 장까지 이어짐",
+      "rewrite": null
+    },
+    {
+      "scene_id": 2,
+      "relation": {
+        "type": "intro",
+        "statement": "환각은 모르는 걸, 그럴듯하게, 자신 있게 말하는 것",
+        "elements": [
+          "환각이라고",
+          "모르는"
+        ]
+      },
+      "layout": "Chapter:steps",
+      "focus": "세 마디",
+      "params": {
+        "stage": {
+          "steps": [
+            "모르는 걸",
+            "그럴듯하게",
+            "자신 있게"
+          ]
+        }
+      },
+      "on_screen": [
+        "모르는",
+        "그럴듯하게,",
+        "자신"
+      ],
+      "build": [
+        {
+          "at_word": "환각이라고",
+          "what": "핵심어 '환각'이 무대 가운데 크게 떴다가 위쪽 칩으로",
+          "action": "keyword",
+          "args": {
+            "text": "환각"
+          }
+        },
+        {
+          "at_word": "해요.",
+          "what": "빈 자리 세 줄이 깔림",
+          "action": "slots",
+          "args": {}
+        },
+        {
+          "at_word": "걸,",
+          "what": "① 모르는 걸",
+          "action": "step",
+          "args": {
+            "index": 0
+          }
+        },
+        {
+          "at_word": "그럴듯하게,",
+          "what": "② 그럴듯하게",
+          "action": "step",
+          "args": {
+            "index": 1
+          }
+        },
+        {
+          "at_word": "자신",
+          "what": "③ 자신 있게",
+          "action": "step",
+          "args": {
+            "index": 2
+          }
+        }
+      ],
+      "carry": "세 마디의 색(파랑·노랑·초록)이 ①②③ 장의 색이 됨",
+      "rewrite": null
+    },
+    {
+      "scene_id": 3,
+      "relation": {
+        "type": "transfer",
+        "statement": "가게 정보는 AI가 배운 자료에 들어간 적이 없다",
+        "elements": [
+          "가게",
+          "AI가"
+        ]
+      },
+      "layout": "Chapter:blocked",
+      "focus": "막힌 연결선",
+      "params": {
+        "step": 1,
+        "stage": {
+          "from": {
+            "icon": "map",
+            "label": "가게 정보"
+          },
+          "to": {
+            "icon": "robot",
+            "label": "AI"
+          }
+        }
+      },
+      "on_screen": [
+        "가게",
+        "AI가"
+      ],
+      "build": [
+        {
+          "at_word": "AI가",
+          "what": "AI 카드",
+          "action": "show_to",
+          "args": {}
+        },
+        {
+          "at_word": "가게",
+          "what": "가게 정보 카드",
+          "action": "show_from",
+          "args": {}
+        },
+        {
+          "at_word": "없었어요.",
+          "what": "둘 사이 연결선에 X",
+          "action": "block",
+          "args": {}
+        }
+      ],
+      "carry": "",
+      "rewrite": null
+    },
+    {
+      "scene_id": 4,
+      "relation": {
+        "type": "selection",
+        "statement": "AI는 맛집 답에 자주 나오는 말을 골라 빈칸을 채운다",
+        "elements": [
+          "답을",
+          "골라"
+        ]
+      },
+      "layout": "Chapter:fill",
+      "focus": "골라지는 후보",
+      "params": {
+        "step": 2,
+        "stage": {
+          "sentence": "맛집은 ___ 있어요",
+          "options": [
+            {
+              "text": "역 앞에",
+              "likely": true
+            },
+            {
+              "text": "시장 옆에",
+              "likely": true
+            },
+            {
+              "text": "모르겠어요",
+              "likely": false
+            }
+          ]
+        }
+      },
+      "on_screen": [
+        "맛집",
+        "역"
+      ],
+      "build": [
+        {
+          "at_word": "대신",
+          "what": "빈칸 있는 문장",
+          "action": "sentence",
+          "args": {}
+        },
+        {
+          "at_word": "자주",
+          "what": "후보 세 개와 그럴듯함 막대",
+          "action": "options",
+          "args": {}
+        },
+        {
+          "at_word": "골라",
+          "what": "'역 앞에'가 빈칸에 들어감",
+          "action": "pick",
+          "args": {
+            "index": 0
+          }
+        }
+      ],
+      "carry": "1장 AI 답의 '역 앞 3번 출구'가 여기서 만들어졌다는 연결",
+      "rewrite": null
+    },
+    {
+      "scene_id": 5,
+      "relation": {
+        "type": "dialogue",
+        "statement": "틀린 답도 맞는 답처럼 매끄러워 구분이 안 된다",
+        "elements": [
+          "틀린",
+          "맞는"
+        ]
+      },
+      "layout": "Chapter:chat",
+      "focus": "똑같아 보이는 두 답",
+      "params": {
+        "step": 3,
+        "stage": {
+          "messages": [
+            {
+              "who": "ai",
+              "text": "솔밭식당은 밤 10시까지!"
+            },
+            {
+              "who": "ai",
+              "text": "역 앞 국밥집은 9시까지!"
+            }
+          ]
+        }
+      },
+      "on_screen": [
+        "틀린",
+        "답"
+      ],
+      "build": [
+        {
+          "at_word": "틀린",
+          "what": "첫 번째 답",
+          "action": "show",
+          "args": {
+            "index": 0
+          }
+        },
+        {
+          "at_word": "맞는",
+          "what": "두 번째 답(겉보기엔 똑같음)",
+          "action": "show",
+          "args": {
+            "index": 1
+          }
+        },
+        {
+          "at_word": "알아차리기가",
+          "what": "첫 번째에 X",
+          "action": "wrong",
+          "args": {
+            "index": 0
+          }
+        },
+        {
+          "at_word": "어려워요.",
+          "what": "두 번째에 ✓",
+          "action": "right",
+          "args": {
+            "index": 1
+          }
+        }
+      ],
+      "carry": "",
+      "rewrite": null
+    },
+    {
+      "scene_id": 6,
+      "relation": {
+        "type": "correction",
+        "statement": "AI는 일부러 속이는 게 아니라 그럴듯한 말을 고르다 틀린다",
+        "elements": [
+          "일부러",
+          "고르다"
+        ]
+      },
+      "layout": "Chapter:myth",
+      "focus": "말 고르기",
+      "params": {
+        "stage": {
+          "wrong": {
+            "icon": "warning",
+            "label": "일부러 속임"
+          },
+          "right": {
+            "icon": "chat",
+            "label": "말 고르기"
+          }
+        }
+      },
+      "on_screen": [
+        "일부러",
+        "말을"
+      ],
+      "build": [
+        {
+          "at_word": "일부러",
+          "what": "'일부러 속임' 카드",
+          "action": "wrong",
+          "args": {}
+        },
+        {
+          "at_word": "아니에요.",
+          "what": "줄이 그어지고 흐려짐",
+          "action": "cross",
+          "args": {}
+        },
+        {
+          "at_word": "그럴듯한",
+          "what": "'말 고르기' 카드",
+          "action": "right",
+          "args": {}
+        },
+        {
+          "at_word": "생기는",
+          "what": "✓",
+          "action": "check",
+          "args": {}
+        }
+      ],
+      "carry": "'말 고르기'는 4장 빈칸 채우기와 같은 이야기",
+      "rewrite": null
+    },
+    {
+      "scene_id": 7,
+      "relation": {
+        "type": "transfer",
+        "statement": "질문에 자료를 붙여 주면 환각이 줄어든다",
+        "elements": [
+          "자료를",
+          "환각이"
+        ]
+      },
+      "layout": "Chapter:attach",
+      "focus": "질문에 붙는 자료 조각",
+      "params": {
+        "stage": {
+          "query": "우리 동네 맛집 알려줘",
+          "piece": "동네 지도 · 가게 목록"
+        }
+      },
+      "on_screen": [
+        "자료를"
+      ],
+      "build": [
+        {
+          "at_word": "자료를",
+          "what": "자료 조각",
+          "action": "piece",
+          "args": {}
+        },
+        {
+          "at_word": "같이",
+          "what": "질문 카드",
+          "action": "query",
+          "args": {}
+        },
+        {
+          "at_word": "주면",
+          "what": "조각이 질문에 붙음",
+          "action": "attach",
+          "args": {}
+        },
+        {
+          "at_word": "줄어요.",
+          "what": "AI에게 건넴",
+          "action": "send",
+          "args": {}
+        }
+      ],
+      "carry": "1장과 같은 질문 카드",
+      "rewrite": null
+    },
+    {
+      "scene_id": 8,
+      "relation": {
+        "type": "summary",
+        "statement": "환각은 모르는 걸 그럴듯하게, 자신 있게 지어내는 것",
+        "elements": [
+          "모르는",
+          "그럴듯하게,"
+        ]
+      },
+      "layout": "Chapter:steps",
+      "focus": "세 마디",
+      "params": {
+        "stage": {
+          "steps": [
+            "모르는 걸",
+            "그럴듯하게",
+            "자신 있게"
+          ],
+          "arrows": true
+        }
+      },
+      "on_screen": [
+        "모르는",
+        "그럴듯하게,",
+        "자신"
+      ],
+      "build": [
+        {
+          "at_word": "모르는",
+          "what": "①",
+          "action": "step",
+          "args": {
+            "index": 0
+          }
+        },
+        {
+          "at_word": "그럴듯하게,",
+          "what": "②",
+          "action": "step",
+          "args": {
+            "index": 1
+          }
+        },
+        {
+          "at_word": "자신",
+          "what": "③",
+          "action": "step",
+          "args": {
+            "index": 2
+          }
+        },
+        {
+          "at_word": "거예요.",
+          "what": "세 줄을 한 번 짚음",
+          "action": "all",
+          "args": {}
+        }
+      ],
+      "carry": "",
+      "rewrite": null
+    },
+    {
+      "scene_id": 9,
+      "relation": {
+        "type": "transfer",
+        "statement": "맛집은 지도에서 확인한 근거로 믿는다",
+        "elements": [
+          "맛집,",
+          "지도에서"
+        ]
+      },
+      "layout": "Chapter:answer",
+      "focus": "출처가 붙은 답",
+      "params": {
+        "stage": {
+          "query": "우리 동네 맛집 알려줘",
+          "piece": "지도",
+          "answer": "역 앞 국밥집이에요.",
+          "source": "출처: 지도 앱"
+        }
+      },
+      "on_screen": [
+        "맛집,",
+        "지도에서"
+      ],
+      "build": [
+        {
+          "at_word": "맛집,",
+          "what": "질문 카드와 AI",
+          "action": "query",
+          "args": {}
+        },
+        {
+          "at_word": "지도에서",
+          "what": "출처가 붙은 답",
+          "action": "answer",
+          "args": {}
+        },
+        {
+          "at_word": "확인해",
+          "what": "출처 표시",
+          "action": "source",
+          "args": {}
+        }
+      ],
+      "carry": "1장 질문에 근거 있는 답으로 끝나며 훅을 닫음",
+      "rewrite": null
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "concept": "토큰",
+  "core_idea": "AI는 글을 토큰이라는 조각으로 쪼개 읽고, 토큰을 하나씩 이어 답을 쓰며, 요금과 분량도 토큰 개수로 센다.",
+  "summary": "토큰은 AI가 글을 읽고 쓸 때 쓰는 단위다. 글자 하나일 수도, 단어 조각이나 단어 전체일 수도 있다. AI는 글을 토큰으로 잘라 읽고 토큰을 하나씩 내놓으며 답을 쓴다. 사용 요금과 한 번에 볼 수 있는 분량이 토큰 수로 정해진다.",
+  "facts": [
+    {
+      "id": "F1",
+      "statement": "토큰은 AI가 글을 읽고 쓸 때 쓰는 단위다. 글자 하나일 수도, 단어 조각이나 단어 전체일 수도 있다.",
+      "kind": "definition",
+      "source": "개념지식",
+      "importance": 3
+    },
+    {
+      "id": "F2",
+      "statement": "AI는 글을 토큰으로 잘라서 읽고, 토큰을 하나씩 내놓으며 답을 쓴다.",
+      "kind": "key_point",
+      "source": "개념지식",
+      "importance": 3
+    },
+    {
+      "id": "F3",
+      "statement": "사용 요금과 한 번에 볼 수 있는 분량이 토큰 수로 정해진다.",
+      "kind": "key_point",
+      "source": "개념지식",
+      "importance": 3
+    },
+    {
+      "id": "F4",
+      "statement": "토큰은 단어와 딱 맞지 않는다. 한 단어가 여러 토큰으로 나뉘기도 한다.",
+      "kind": "misconception",
+      "source": "개념지식",
+      "importance": 3
+    },
+    {
+      "id": "F5",
+      "statement": "토큰을 나누는 기준은 뜻이 아니라 학습 데이터에서 자주 나온 글자 묶음이다.",
+      "kind": "key_point",
+      "source": "개념지식",
+      "importance": 2
+    },
+    {
+      "id": "F6",
+      "statement": "같은 뜻이라도 언어에 따라 토큰 수가 다르다. 한국어는 영어보다 많아지는 경우가 흔하다.",
+      "kind": "misconception",
+      "source": "개념지식",
+      "importance": 2
+    }
+  ],
+  "prerequisites": [],
+  "gaps": [
+    "모델별 실제 토큰 분할 결과와 요금 수치는 자료에 없으니, 화면의 분할은 예시로만 보여준다"
+  ]
+}

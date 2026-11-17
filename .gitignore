@@ -1,0 +1,17 @@
+# 비밀 키 (다른 컴퓨터에서는 직접 다시 만든다)
+.env
+.env.*
+
+# 다시 설치하면 되는 것
+.venv/
+__pycache__/
+*.pyc
+render-html/node_modules/
+
+# 작업 결과물(영상, 음성, 작업 DB). 필요한 작업만 따로 옮긴다
+jobs/
+
+# HyperFrames가 만드는 임시 파일
+.hyperframes/
+render-html/rag-chapters/
+render-html/rag-pilot/

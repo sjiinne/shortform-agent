@@ -1,0 +1,55 @@
+{
+  "concept": "RAG",
+  "scenes": [
+    {
+      "scene_id": 1,
+      "narration": "AI한테 우리 회사 연차가 며칠이냐고 물으면, 없는 규정을 지어내곤 해요.",
+      "visual_intent": "지어낸 답에 X"
+    },
+    {
+      "scene_id": 2,
+      "narration": "AI는 회사 안에만 있는 문서는 본 적이 없거든요.",
+      "visual_intent": "회사 문서가 AI에 닿지 못함"
+    },
+    {
+      "scene_id": 3,
+      "narration": "이걸 해결하는 방법이 RAG예요. 순서는 딱 세 개, 찾고, 붙이고, 답하고.",
+      "visual_intent": "세 단계"
+    },
+    {
+      "scene_id": 4,
+      "narration": "질문이 오면, 먼저 회사 규정집에서 질문과 관련된 부분을 찾아요.",
+      "visual_intent": "규정집에서 한 조각을 찾음"
+    },
+    {
+      "scene_id": 5,
+      "narration": "그다음 찾은 부분을 질문에 붙여서, AI한테 함께 건네요.",
+      "visual_intent": "조각이 질문에 붙음"
+    },
+    {
+      "scene_id": 6,
+      "narration": "AI는 붙어 온 규정을 근거로 답하고, 출처도 같이 보여 줘요.",
+      "visual_intent": "답과 출처"
+    },
+    {
+      "scene_id": 7,
+      "narration": "RAG라는 이름도 이 순서예요. R은 검색, A는 증강, G는 생성. 찾고 붙이고 답한다는 뜻이죠.",
+      "visual_intent": "글자 풀이"
+    },
+    {
+      "scene_id": 8,
+      "narration": "그렇다고 AI가 규정집을 외우는 건 아니에요. 질문할 때마다 다시 찾아서 읽죠.",
+      "visual_intent": "외우기 X, 다시 찾기 ✓"
+    },
+    {
+      "scene_id": 9,
+      "narration": "다만 엉뚱한 부분을 찾아오면, 답도 같이 빗나가요.",
+      "visual_intent": "엉뚱한 조각에 X"
+    },
+    {
+      "scene_id": 10,
+      "narration": "이제 연차를 물으면, 규정집에서 찾고, 붙이고, 근거로 답해요. 이게 RAG예요.",
+      "visual_intent": "세 단계 정리"
+    }
+  ]
+}

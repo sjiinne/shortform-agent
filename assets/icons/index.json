@@ -1,0 +1,398 @@
+[
+ {
+  "name": "robot",
+  "desc": "로봇, AI",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "robot"
+ },
+ {
+  "name": "document",
+  "desc": "문서 한 장",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "page-facing-up"
+ },
+ {
+  "name": "search",
+  "desc": "돋보기, 검색",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "magnifying-glass-tilted-left"
+ },
+ {
+  "name": "folder",
+  "desc": "폴더",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "file-folder"
+ },
+ {
+  "name": "archive",
+  "desc": "자료 보관함",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "card-file-box"
+ },
+ {
+  "name": "books",
+  "desc": "책 더미, 학습 데이터",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "books"
+ },
+ {
+  "name": "brain",
+  "desc": "뇌, 생각",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "brain"
+ },
+ {
+  "name": "chat",
+  "desc": "말풍선",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "speech-balloon"
+ },
+ {
+  "name": "thought",
+  "desc": "생각 풍선",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "thought-balloon"
+ },
+ {
+  "name": "idea",
+  "desc": "전구, 아이디어",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "light-bulb"
+ },
+ {
+  "name": "plug",
+  "desc": "플러그, 연결",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "electric-plug"
+ },
+ {
+  "name": "toolbox",
+  "desc": "공구함",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "toolbox"
+ },
+ {
+  "name": "tools",
+  "desc": "망치와 렌치, 도구",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "hammer-and-wrench"
+ },
+ {
+  "name": "calendar",
+  "desc": "달력, 날짜",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "calendar"
+ },
+ {
+  "name": "abacus",
+  "desc": "주판, 계산",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "abacus"
+ },
+ {
+  "name": "phone",
+  "desc": "휴대폰",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "mobile-phone"
+ },
+ {
+  "name": "laptop",
+  "desc": "노트북 컴퓨터",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "laptop"
+ },
+ {
+  "name": "web",
+  "desc": "인터넷, 웹",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "globe-with-meridians"
+ },
+ {
+  "name": "check",
+  "desc": "맞음, 완료",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "check-mark-button"
+ },
+ {
+  "name": "wrong",
+  "desc": "틀림, 실패",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "cross-mark"
+ },
+ {
+  "name": "warning",
+  "desc": "경고",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "warning"
+ },
+ {
+  "name": "question",
+  "desc": "물음표",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "red-question-mark"
+ },
+ {
+  "name": "puzzle",
+  "desc": "퍼즐 조각",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "puzzle-piece"
+ },
+ {
+  "name": "memo",
+  "desc": "메모, 지시문",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "memo"
+ },
+ {
+  "name": "clipboard",
+  "desc": "체크리스트, 할 일",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "clipboard"
+ },
+ {
+  "name": "package",
+  "desc": "상자, 꾸러미",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "package"
+ },
+ {
+  "name": "link",
+  "desc": "연결 고리",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "link"
+ },
+ {
+  "name": "gear",
+  "desc": "톱니바퀴, 설정, 처리",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "gear"
+ },
+ {
+  "name": "mail",
+  "desc": "편지",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "envelope"
+ },
+ {
+  "name": "person",
+  "desc": "사람 한 명, 사용자",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "bust-in-silhouette"
+ },
+ {
+  "name": "people",
+  "desc": "여러 사람",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "busts-in-silhouette"
+ },
+ {
+  "name": "sparkles",
+  "desc": "반짝임, 생성",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "sparkles"
+ },
+ {
+  "name": "map",
+  "desc": "지도",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "world-map"
+ },
+ {
+  "name": "pin",
+  "desc": "위치 핀",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "round-pushpin"
+ },
+ {
+  "name": "brick",
+  "desc": "벽돌, 블록 조각",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "brick"
+ },
+ {
+  "name": "chart",
+  "desc": "상승 그래프",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "chart-increasing"
+ },
+ {
+  "name": "hourglass",
+  "desc": "모래시계, 시간",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "hourglass-not-done"
+ },
+ {
+  "name": "coin",
+  "desc": "동전, 비용",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "coin"
+ },
+ {
+  "name": "lock",
+  "desc": "자물쇠, 보안",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "locked"
+ },
+ {
+  "name": "key",
+  "desc": "열쇠",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "key"
+ },
+ {
+  "name": "shield",
+  "desc": "방패, 안전",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "shield"
+ },
+ {
+  "name": "office",
+  "desc": "회사 건물",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "office-building"
+ },
+ {
+  "name": "speaker",
+  "desc": "말하는 사람",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "speaking-head"
+ },
+ {
+  "name": "keyboard",
+  "desc": "키보드, 입력",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "keyboard"
+ },
+ {
+  "name": "computer",
+  "desc": "컴퓨터",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "desktop-computer"
+ },
+ {
+  "name": "cabinet",
+  "desc": "서류 캐비닛, 저장소",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "file-cabinet"
+ },
+ {
+  "name": "inbox",
+  "desc": "받은 편지함, 입력",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "inbox-tray"
+ },
+ {
+  "name": "outbox",
+  "desc": "보낸 편지함, 출력",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "outbox-tray"
+ },
+ {
+  "name": "repeat",
+  "desc": "반복",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "repeat-button"
+ },
+ {
+  "name": "trophy",
+  "desc": "트로피",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "trophy"
+ },
+ {
+  "name": "open_book",
+  "desc": "펼친 책",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "open-book"
+ },
+ {
+  "name": "newspaper",
+  "desc": "신문, 최신 소식",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "newspaper"
+ },
+ {
+  "name": "school",
+  "desc": "학교, 연수",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "school"
+ },
+ {
+  "name": "notepad",
+  "desc": "수첩",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "spiral-notepad"
+ },
+ {
+  "name": "teacher",
+  "desc": "선생님",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "woman-teacher"
+ },
+ {
+  "name": "worker",
+  "desc": "직원",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "man-office-worker"
+ },
+ {
+  "name": "letters",
+  "desc": "글자 입력",
+  "source": "Fluent Emoji Flat (Microsoft)",
+  "original": "input-latin-letters"
+ },
+ {
+  "name": "database",
+  "desc": "데이터베이스(선)",
+  "source": "Tabler Icons",
+  "original": "database"
+ },
+ {
+  "name": "server",
+  "desc": "서버(선)",
+  "source": "Tabler Icons",
+  "original": "server"
+ },
+ {
+  "name": "api",
+  "desc": "API(선)",
+  "source": "Tabler Icons",
+  "original": "api"
+ },
+ {
+  "name": "cloud",
+  "desc": "클라우드(선)",
+  "source": "Tabler Icons",
+  "original": "cloud"
+ },
+ {
+  "name": "vector",
+  "desc": "벡터(선)",
+  "source": "Tabler Icons",
+  "original": "vector"
+ },
+ {
+  "name": "dots",
+  "desc": "점 분포(선)",
+  "source": "Tabler Icons",
+  "original": "chart-dots-3"
+ },
+ {
+  "name": "list_check",
+  "desc": "할 일 목록(선)",
+  "source": "Tabler Icons",
+  "original": "list-check"
+ },
+ {
+  "name": "refresh",
+  "desc": "되풀이(선)",
+  "source": "Tabler Icons",
+  "original": "refresh"
+ },
+ {
+  "name": "stack",
+  "desc": "쌓인 층(선)",
+  "source": "Tabler Icons",
+  "original": "stack-2"
+ }
+]

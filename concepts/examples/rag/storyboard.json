@@ -1,0 +1,578 @@
+{
+  "concept": "RAG",
+  "example_on_screen": "연차 며칠이에요?",
+  "shots": [
+    {
+      "scene_id": 1,
+      "relation": {
+        "type": "dialogue",
+        "statement": "연차를 물으면 AI가 없는 규정을 지어낸다",
+        "elements": [
+          "연차가",
+          "규정을"
+        ]
+      },
+      "layout": "Chapter:chat",
+      "focus": "지어낸 답",
+      "params": {
+        "stage": {
+          "messages": [
+            {
+              "who": "user",
+              "text": "우리 회사 연차 며칠이에요?"
+            },
+            {
+              "who": "ai",
+              "text": "연차는 30일, 매년 두 배로 늘어요!"
+            }
+          ]
+        }
+      },
+      "on_screen": [
+        "연차가",
+        "규정을"
+      ],
+      "build": [
+        {
+          "at_word": "AI한테",
+          "what": "사용자 질문",
+          "action": "show",
+          "args": {
+            "index": 0
+          }
+        },
+        {
+          "at_word": "없는",
+          "what": "AI 답",
+          "action": "show",
+          "args": {
+            "index": 1
+          }
+        },
+        {
+          "at_word": "지어내곤",
+          "what": "AI 답에 X",
+          "action": "wrong",
+          "args": {
+            "index": 1
+          }
+        }
+      ],
+      "carry": "질문 '연차 며칠이에요?'가 4·5·6·9장의 질문 카드로 이어짐",
+      "rewrite": null
+    },
+    {
+      "scene_id": 2,
+      "relation": {
+        "type": "transfer",
+        "statement": "회사 문서는 AI에게 들어간 적이 없다",
+        "elements": [
+          "회사",
+          "AI는"
+        ]
+      },
+      "layout": "Chapter:blocked",
+      "focus": "막힌 연결",
+      "params": {
+        "stage": {
+          "from": {
+            "icon": "cabinet",
+            "label": "회사 문서"
+          },
+          "to": {
+            "icon": "robot",
+            "label": "AI"
+          }
+        }
+      },
+      "on_screen": [
+        "회사",
+        "문서는",
+        "AI는"
+      ],
+      "build": [
+        {
+          "at_word": "AI는",
+          "what": "AI 카드",
+          "action": "show_to",
+          "args": {}
+        },
+        {
+          "at_word": "회사",
+          "what": "회사 문서 카드",
+          "action": "show_from",
+          "args": {}
+        },
+        {
+          "at_word": "없거든요.",
+          "what": "연결선에 X",
+          "action": "block",
+          "args": {}
+        }
+      ],
+      "carry": "",
+      "rewrite": null
+    },
+    {
+      "scene_id": 3,
+      "relation": {
+        "type": "intro",
+        "statement": "RAG는 찾고, 붙이고, 답하는 세 단계",
+        "elements": [
+          "RAG예요.",
+          "찾고,"
+        ]
+      },
+      "layout": "Chapter:steps",
+      "focus": "핵심어 RAG와 세 단계",
+      "params": {
+        "stage": {
+          "steps": [
+            "찾고",
+            "붙이고",
+            "답하고"
+          ]
+        }
+      },
+      "on_screen": [
+        "RAG예요.",
+        "찾고,",
+        "붙이고,",
+        "답하고."
+      ],
+      "build": [
+        {
+          "at_word": "RAG예요.",
+          "what": "핵심어 RAG 팝업 → 위쪽 칩",
+          "action": "keyword",
+          "args": {
+            "text": "RAG"
+          }
+        },
+        {
+          "at_word": "순서는",
+          "what": "빈 자리 세 줄",
+          "action": "slots",
+          "args": {}
+        },
+        {
+          "at_word": "찾고,",
+          "what": "① 찾고",
+          "action": "step",
+          "args": {
+            "index": 0
+          }
+        },
+        {
+          "at_word": "붙이고,",
+          "what": "② 붙이고",
+          "action": "step",
+          "args": {
+            "index": 1
+          }
+        },
+        {
+          "at_word": "답하고.",
+          "what": "③ 답하고",
+          "action": "step",
+          "args": {
+            "index": 2
+          }
+        }
+      ],
+      "carry": "세 단계 색(파랑·노랑·초록)이 4·5·6장 부품 색이 됨",
+      "rewrite": null
+    },
+    {
+      "scene_id": 4,
+      "relation": {
+        "type": "transfer",
+        "statement": "질문이 오면 규정집에서 관련 부분을 찾는다",
+        "elements": [
+          "질문이",
+          "규정집에서"
+        ]
+      },
+      "layout": "Chapter:search",
+      "focus": "찾아진 조각",
+      "params": {
+        "step": 1,
+        "stage": {
+          "query": "연차 며칠이에요?",
+          "docs": 6,
+          "hit": 4
+        }
+      },
+      "on_screen": [
+        "질문이",
+        "규정집에서"
+      ],
+      "build": [
+        {
+          "at_word": "질문이",
+          "what": "질문 카드",
+          "action": "query",
+          "args": {}
+        },
+        {
+          "at_word": "규정집에서",
+          "what": "규정 문서 6장",
+          "action": "docs",
+          "args": {}
+        },
+        {
+          "at_word": "관련된",
+          "what": "돋보기가 훑고 한 조각이 표시됨",
+          "action": "scan",
+          "args": {}
+        }
+      ],
+      "carry": "",
+      "rewrite": null
+    },
+    {
+      "scene_id": 5,
+      "relation": {
+        "type": "transfer",
+        "statement": "찾은 부분을 질문에 붙여 AI에게 건넨다",
+        "elements": [
+          "찾은",
+          "질문에"
+        ]
+      },
+      "layout": "Chapter:attach",
+      "focus": "질문에 붙는 조각",
+      "params": {
+        "step": 2,
+        "stage": {
+          "query": "연차 며칠이에요?",
+          "piece": "휴가 규정 · 연차 15일"
+        }
+      },
+      "on_screen": [
+        "찾은",
+        "질문에",
+        "AI한테"
+      ],
+      "build": [
+        {
+          "at_word": "찾은",
+          "what": "찾은 조각",
+          "action": "piece",
+          "args": {}
+        },
+        {
+          "at_word": "질문에",
+          "what": "질문 카드",
+          "action": "query",
+          "args": {}
+        },
+        {
+          "at_word": "붙여서,",
+          "what": "조각이 클립으로 붙음",
+          "action": "attach",
+          "args": {}
+        },
+        {
+          "at_word": "AI한테",
+          "what": "AI에게 건넴",
+          "action": "send",
+          "args": {}
+        }
+      ],
+      "carry": "",
+      "rewrite": null
+    },
+    {
+      "scene_id": 6,
+      "relation": {
+        "type": "transfer",
+        "statement": "AI가 붙어 온 규정을 근거로 답하고 출처를 보여 준다",
+        "elements": [
+          "규정을",
+          "출처도"
+        ]
+      },
+      "layout": "Chapter:answer",
+      "focus": "출처가 붙은 답",
+      "params": {
+        "step": 3,
+        "stage": {
+          "query": "연차 며칠이에요?",
+          "piece": "연차 15일",
+          "answer": "연차는 15일이에요.",
+          "source": "출처: 사내 규정집 12쪽"
+        }
+      },
+      "on_screen": [
+        "규정을",
+        "출처도"
+      ],
+      "build": [
+        {
+          "at_word": "AI는",
+          "what": "질문+조각 → AI",
+          "action": "query",
+          "args": {}
+        },
+        {
+          "at_word": "답하고,",
+          "what": "답 카드와 ✓",
+          "action": "answer",
+          "args": {}
+        },
+        {
+          "at_word": "출처도",
+          "what": "출처 표시",
+          "action": "source",
+          "args": {}
+        }
+      ],
+      "carry": "",
+      "rewrite": null
+    },
+    {
+      "scene_id": 7,
+      "relation": {
+        "type": "decomposition",
+        "statement": "R·A·G는 검색·증강·생성, 곧 찾고·붙이고·답하고",
+        "elements": [
+          "R은",
+          "A는",
+          "G는"
+        ]
+      },
+      "layout": "Chapter:steps",
+      "focus": "글자별 풀이",
+      "params": {
+        "stage": {
+          "steps": [
+            "찾고",
+            "붙이고",
+            "답하고"
+          ],
+          "letters": [
+            "R",
+            "A",
+            "G"
+          ],
+          "english": [
+            "Retrieval",
+            "Augmented",
+            "Generation"
+          ],
+          "source": [
+            "검색",
+            "증강",
+            "생성"
+          ]
+        }
+      },
+      "on_screen": [
+        "R은",
+        "A는",
+        "G는"
+      ],
+      "build": [
+        {
+          "at_word": "R은",
+          "what": "R → Retrieval → 검색 → 찾고",
+          "action": "step",
+          "args": {
+            "index": 0
+          }
+        },
+        {
+          "at_word": "A는",
+          "what": "A → Augmented → 증강 → 붙이고",
+          "action": "step",
+          "args": {
+            "index": 1
+          }
+        },
+        {
+          "at_word": "G는",
+          "what": "G → Generation → 생성 → 답하고",
+          "action": "step",
+          "args": {
+            "index": 2
+          }
+        },
+        {
+          "at_word": "뜻이죠.",
+          "what": "세 줄을 한 번 짚음",
+          "action": "all",
+          "args": {}
+        }
+      ],
+      "carry": "",
+      "rewrite": null
+    },
+    {
+      "scene_id": 8,
+      "relation": {
+        "type": "correction",
+        "statement": "AI는 규정집을 외우지 않고 질문마다 다시 찾아 읽는다",
+        "elements": [
+          "외우는",
+          "찾아서"
+        ]
+      },
+      "layout": "Chapter:myth",
+      "focus": "다시 찾아 읽기",
+      "params": {
+        "stage": {
+          "wrong": {
+            "icon": "brain",
+            "label": "규정집 외우기"
+          },
+          "right": {
+            "icon": "search",
+            "label": "다시 찾아 읽기"
+          }
+        }
+      },
+      "on_screen": [
+        "규정집을",
+        "찾아서"
+      ],
+      "build": [
+        {
+          "at_word": "외우는",
+          "what": "'규정집 외우기' 카드",
+          "action": "wrong",
+          "args": {}
+        },
+        {
+          "at_word": "아니에요.",
+          "what": "줄이 그어짐",
+          "action": "cross",
+          "args": {}
+        },
+        {
+          "at_word": "질문할",
+          "what": "'다시 찾아 읽기' 카드",
+          "action": "right",
+          "args": {}
+        },
+        {
+          "at_word": "읽죠.",
+          "what": "✓",
+          "action": "check",
+          "args": {}
+        }
+      ],
+      "carry": "",
+      "rewrite": null
+    },
+    {
+      "scene_id": 9,
+      "relation": {
+        "type": "transfer",
+        "statement": "엉뚱한 부분을 찾아오면 답도 빗나간다",
+        "elements": [
+          "엉뚱한",
+          "부분을"
+        ]
+      },
+      "layout": "Chapter:search",
+      "focus": "엉뚱한 조각",
+      "params": {
+        "stage": {
+          "query": "연차 며칠이에요?",
+          "docs": 6,
+          "hit": 2,
+          "miss": true
+        }
+      },
+      "on_screen": [
+        "엉뚱한",
+        "부분을"
+      ],
+      "build": [
+        {
+          "at_word": "다만",
+          "what": "같은 질문 카드",
+          "action": "query",
+          "args": {}
+        },
+        {
+          "at_word": "엉뚱한",
+          "what": "규정 문서들",
+          "action": "docs",
+          "args": {}
+        },
+        {
+          "at_word": "찾아오면,",
+          "what": "엉뚱한 조각이 빨강으로 표시되고 X",
+          "action": "scan",
+          "args": {}
+        }
+      ],
+      "carry": "4장과 같은 검색 화면인데 이번엔 빗나감",
+      "rewrite": null
+    },
+    {
+      "scene_id": 10,
+      "relation": {
+        "type": "summary",
+        "statement": "연차 질문에 찾고, 붙이고, 근거로 답한다",
+        "elements": [
+          "찾고,",
+          "붙이고,"
+        ]
+      },
+      "layout": "Chapter:steps",
+      "focus": "세 단계",
+      "params": {
+        "stage": {
+          "steps": [
+            "찾고",
+            "붙이고",
+            "답하고"
+          ],
+          "arrows": true
+        }
+      },
+      "on_screen": [
+        "찾고,",
+        "붙이고,",
+        "RAG예요."
+      ],
+      "build": [
+        {
+          "at_word": "찾고,",
+          "what": "①",
+          "action": "step",
+          "args": {
+            "index": 0
+          }
+        },
+        {
+          "at_word": "붙이고,",
+          "what": "②",
+          "action": "step",
+          "args": {
+            "index": 1
+          }
+        },
+        {
+          "at_word": "답해요.",
+          "what": "③",
+          "action": "step",
+          "args": {
+            "index": 2
+          }
+        },
+        {
+          "at_word": "RAG예요.",
+          "what": "세 줄을 한 번 짚음",
+          "action": "all",
+          "args": {}
+        }
+      ],
+      "carry": "",
+      "rewrite": null
+    }
+  ]
+}

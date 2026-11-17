@@ -1,0 +1,116 @@
+{
+  "concept": "토큰",
+  "key_message": "AI는 글을 토큰이라는 조각으로 쪼개 읽고, 이어 쓰고, 요금도 그 개수로 세요.",
+  "scope": "토큰이 무엇이고 AI가 토큰으로 무엇을 하는지. 분할 결과는 예시이며 모델마다 다르다는 점은 화면 분할을 '예시'로만 쓰는 것으로 지킨다. 언어별 토큰 수 차이(F6)는 두 문장 비교로 보여주되 분할은 예시로만 쓴다.",
+  "analogy": null,
+  "analogy_breaks": null,
+  "mnemonic": [
+    "쪼개 읽고",
+    "이어 쓰고",
+    "개수로 세고"
+  ],
+  "mnemonic_source": null,
+  "example": "오늘 날씨 어때라는 질문",
+  "num_scenes": 8,
+  "is_simple": false,
+  "target_chars": 330,
+  "outline": [
+    {
+      "scene_id": 1,
+      "purpose": "1 훅: 예시 문제",
+      "points": [
+        "오늘 날씨 어때를 AI는 글자 하나씩 읽지 않음"
+      ],
+      "fact_ids": [
+        "F2"
+      ],
+      "visual_idea": ""
+    },
+    {
+      "scene_id": 2,
+      "purpose": "2 주제 제시: 이름",
+      "points": [
+        "잘게 나눈 조각으로 읽고, 그 조각이 토큰"
+      ],
+      "fact_ids": [
+        "F1"
+      ],
+      "visual_idea": ""
+    },
+    {
+      "scene_id": 3,
+      "purpose": "2 주제 제시: 공식 예고",
+      "points": [
+        "쪼개서 읽고, 이어서 쓰고, 개수로 셈"
+      ],
+      "fact_ids": [
+        "F2",
+        "F3"
+      ],
+      "visual_idea": ""
+    },
+    {
+      "scene_id": 4,
+      "purpose": "3 디테일 ① 쪼개 읽고",
+      "points": [
+        "조각은 단어가 아니라 자주 붙어 나오는 글자 묶음",
+        "그래서 한 단어가 여러 조각이 되기도 함"
+      ],
+      "fact_ids": [
+        "F4",
+        "F5"
+      ],
+      "visual_idea": ""
+    },
+    {
+      "scene_id": 5,
+      "purpose": "3 디테일 ② 이어 쓰고",
+      "points": [
+        "답도 토큰을 하나씩 골라 이어 붙여 만듦"
+      ],
+      "fact_ids": [
+        "F2"
+      ],
+      "visual_idea": ""
+    },
+    {
+      "scene_id": 6,
+      "purpose": "3 디테일 ③ 개수로 세고",
+      "points": [
+        "요금과 한 번에 볼 수 있는 분량이 토큰 개수로 정해짐"
+      ],
+      "fact_ids": [
+        "F3"
+      ],
+      "visual_idea": ""
+    },
+    {
+      "scene_id": 7,
+      "purpose": "4 반전·오해",
+      "points": [
+        "같은 뜻이어도 언어마다 조각 수가 다름",
+        "한국어는 영어보다 많아지기 쉬움"
+      ],
+      "fact_ids": [
+        "F6"
+      ],
+      "visual_idea": ""
+    },
+    {
+      "scene_id": 8,
+      "purpose": "5 정리 + 훅 회수",
+      "points": [
+        "쪼개서 읽고, 이어서 쓰고, 개수로 셈",
+        "오늘 날씨 어때도 토큰 몇 개로 읽힌 것"
+      ],
+      "fact_ids": [
+        "F2",
+        "F3"
+      ],
+      "visual_idea": ""
+    }
+  ],
+  "source_pages": [],
+  "analogy_is_new": false,
+  "analogy_approved": false
+}

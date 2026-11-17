@@ -1,0 +1,220 @@
+# 공용 개념 지식 (초안 v0.1)
+#
+# 모든 영상이 공유하는 "검증된 기준". 세계관과 상관없이 개념 자체에 대한 사실만 적는다.
+# - definition: 비전공자용으로 정확하게 줄인 한 문장
+# - key_points: 1분 영상에서 전할 만한 핵심 (전부 넣을 필요 없음)
+# - prerequisites: 전제 개념. 영상에서는 비유 한 문장으로만 짚는다.
+# - misconceptions: 시청자가 잘못 알기 쉬운 것과 바른 설명. 대본이 이를 강화하면 팩트체커가 error로 본다.
+# - analogies: 쓸 만한 일상 비유와, 그 비유가 실제 동작과 달라지는 지점(breaks)
+# - type: 영상 구조가 비슷한 개념끼리 묶는 유형(과정형, 단위·양형, 현상·오해형). 예시 세트를 고를 때 쓴다
+# 사람이 검토한 내용만 여기 남긴다. 최신 제품, 수치, 순위는 넣지 않는다.
+
+llm:
+  aliases: [LLM, 대형 언어 모델, 거대 언어 모델, 언어 모델, 생성형 AI, 챗봇]
+  type: 과정형
+  definition: 아주 많은 글을 학습해서, 지금까지의 글 다음에 올 말을 하나씩 예측해 이어 붙이는 방식으로 답을 만드는 AI.
+  key_points:
+    - 답은 미리 저장된 문장을 꺼내는 것이 아니라 매번 새로 만들어진다.
+    - 같은 질문에도 답이 조금씩 달라질 수 있다.
+  prerequisites: [token]
+  misconceptions:
+    - wrong: 인터넷 문서를 통째로 저장해 두고 찾아서 보여준다.
+      right: 문장을 저장해 두는 것이 아니라, 글이 이어지는 패턴을 학습한 것이다.
+    - wrong: 사람처럼 뜻을 이해하고 생각한다.
+      right: 다음 말을 예측하는 계산이다. 이해한 것처럼 보일 만큼 잘할 뿐이다.
+  analogies:
+    - text: 휴대폰 자동완성을 엄청나게 똑똑하게 만든 것
+      breaks: 자동완성은 단어 하나를 제안하지만, LLM은 앞 내용 전체를 보고 긴 답을 이어서 만든다.
+
+token:
+  aliases: [토큰, token, 토크나이저, 토큰화]
+  type: 단위·양형
+  definition: AI가 글을 읽고 쓸 때 쓰는 단위. 글자 하나일 수도, 단어 조각일 수도, 단어 전체일 수도 있다.
+  key_points:
+    - AI는 글을 토큰으로 잘라서 읽고, 토큰을 하나씩 내놓으며 답을 쓴다.
+    - 사용 요금과 한 번에 볼 수 있는 분량이 토큰 수로 정해진다.
+  prerequisites: []
+  misconceptions:
+    - wrong: 토큰 하나는 단어 하나다.
+      right: 단어와 딱 맞지 않는다. 한 단어가 여러 토큰으로 나뉘기도 한다.
+    - wrong: 같은 내용이면 언어와 상관없이 토큰 수가 같다.
+      right: 같은 뜻이라도 언어에 따라 토큰 수가 다르다. 한국어는 영어보다 많아지는 경우가 흔하다.
+  analogies:
+    - text: 레고 블록. 글을 크고 작은 블록으로 쪼개서 다룬다.
+      breaks: 블록을 나누는 기준은 뜻이 아니라 학습 데이터에서 자주 나온 글자 묶음이다.
+
+context_window:
+  aliases: [컨텍스트 윈도우, 컨텍스트, context window, 맥락 창, 문맥 길이]
+  type: 단위·양형
+  definition: AI가 한 번에 볼 수 있는 글의 최대 분량. 대화 내용, 첨부 자료, 답변이 모두 여기에 들어간다.
+  key_points:
+    - AI는 이 범위 안에 있는 것만 보고 답한다.
+    - 대화가 아주 길어지면 앞부분이 잘리거나 요약되어 잊은 것처럼 보인다.
+  prerequisites: [token]
+  misconceptions:
+    - wrong: AI가 나와 나눈 대화를 계속 기억하며 배운다.
+      right: 매번 범위 안의 글을 다시 읽을 뿐이다. 별도 기억 기능이 없으면 대화가 끝나면 남지 않는다.
+    - wrong: 범위가 넓으면 그 안의 내용을 빠짐없이 잘 활용한다.
+      right: 범위가 넓어도 긴 글 중간의 내용을 놓치는 경우가 있다.
+  analogies:
+    - text: 책상 크기. 책상 위에 펼쳐 놓은 자료만 보고 일할 수 있다.
+      breaks: 넘칠 때 무엇을 치우는지는 서비스마다 다르다. 잘라내기도 하고 요약하기도 한다.
+
+knowledge_cutoff:
+  aliases: [학습 시점, 지식 컷오프, knowledge cutoff, 학습 데이터 기준일, 컷오프]
+  type: 현상·오해형
+  definition: AI가 학습한 자료가 끝나는 시점. 그 이후 일은 기본적으로 모른다.
+  key_points:
+    - 최근 소식을 물으면 모르거나, 옛날 정보로 답할 수 있다.
+    - 검색 기능이 붙은 서비스는 최신 정보를 찾아서 보여줄 수 있다.
+  prerequisites: [llm]
+  misconceptions:
+    - wrong: 검색 기능이 있으면 AI가 새로 배워서 똑똑해진다.
+      right: 찾아온 글을 그때그때 읽고 답할 뿐이다. AI 자체가 바뀌지는 않는다.
+  analogies:
+    - text: 어느 날 책 읽기를 멈춘 사람
+      breaks: 사람은 멈춘 날을 알지만, AI는 자신의 학습 시점을 정확히 모르고 틀리게 말하기도 한다.
+
+hallucination:
+  aliases: [환각, 할루시네이션, hallucination]
+  type: 현상·오해형
+  definition: AI가 사실이 아닌 내용을 그럴듯하게 만들어 내는 현상.
+  key_points:
+    - 모르는 것도 모른다고 하지 않고 자연스러운 답을 만들어 낼 수 있다.
+    - 틀린 답도 말투는 자신 있어 보여서 알아차리기 어렵다.
+    - 출처를 확인하거나 자료를 함께 주면 줄일 수 있지만 완전히 없앨 수는 없다.
+  prerequisites: [llm]
+  misconceptions:
+    - wrong: AI가 일부러 거짓말을 한다.
+      right: 속이려는 의도는 없다. 그럴듯한 다음 말을 고르는 방식에서 생긴다.
+    - wrong: 최신 AI는 환각이 없다.
+      right: 줄었을 수는 있어도 없어지지 않았다. 중요한 내용은 확인해야 한다.
+  analogies:
+    - text: 시험에서 모르는 문제를 빈칸으로 두지 못하고 그럴듯하게 채워 쓰는 학생
+      breaks: 학생은 모른다는 걸 알지만, AI는 스스로 맞는지 틀린지를 확실히 알지 못한다.
+
+embedding:
+  aliases: [임베딩, embedding, 벡터, 벡터 검색, 의미 검색]
+  type: 단위·양형
+  definition: 글의 뜻을 숫자 목록(좌표)으로 바꾼 것. 뜻이 비슷한 글은 좌표도 가깝다.
+  key_points:
+    - 단어가 달라도 뜻이 비슷하면 찾아낼 수 있다.
+    - RAG 같은 검색에서 질문과 비슷한 문서를 고르는 데 쓴다.
+  prerequisites: []
+  misconceptions:
+    - wrong: 임베딩은 키워드가 겹치는지 세는 것이다.
+      right: 같은 단어가 없어도 뜻이 비슷하면 가깝게 나온다.
+  analogies:
+    - text: 지도. 뜻이 비슷한 말끼리 가까운 곳에 모여 있다.
+      breaks: 실제 지도는 2차원이 아니라 수백에서 수천 개의 방향이 있다. 그림은 단순화한 것이다.
+
+rag:
+  aliases: [RAG, 래그, 검색 증강 생성, 검색증강생성]
+  type: 과정형
+  definition: AI가 답하기 전에 관련 자료를 먼저 찾아와 함께 읽게 해서, 자료에 근거한 답을 만들게 하는 방법.
+  key_points:
+    - AI가 학습하지 않은 회사 문서나 최신 자료로도 답할 수 있다.
+    - 어떤 자료를 보고 답했는지 출처를 보여줄 수 있다.
+  prerequisites: [context_window, embedding]
+  misconceptions:
+    - wrong: RAG를 쓰면 AI가 그 문서를 학습해서 기억한다.
+      right: 학습하지 않는다. 질문할 때마다 관련 부분을 찾아서 함께 읽게 할 뿐이다.
+    - wrong: RAG를 쓰면 환각이 없어진다.
+      right: 줄어들지만, 엉뚱한 자료를 찾아오거나 자료를 잘못 읽으면 여전히 틀린다.
+  analogies:
+    - text: 오픈북 시험. 외워서 답하는 대신 필요한 페이지를 찾아 펴 놓고 답한다.
+      breaks: 오픈북은 사람이 직접 찾지만, RAG는 검색기가 찾아 준 부분만 볼 수 있다. 검색이 빗나가면 답도 빗나간다.
+
+prompt:
+  aliases: [프롬프트, prompt, 시스템 프롬프트, 프롬프트 엔지니어링]
+  type: 과정형
+  definition: AI에게 주는 지시와 입력 글.
+  key_points:
+    - 무엇을, 누구를 위해, 어떤 형식으로 원하는지 구체적으로 쓸수록 결과가 좋아진다.
+    - 예시를 함께 주면 원하는 형식을 잘 따라 한다.
+  prerequisites: [llm]
+  misconceptions:
+    - wrong: 정해진 주문을 외우면 항상 좋은 결과가 나온다.
+      right: 모델과 상황에 따라 다르다. 원하는 것을 분명하게 쓰는 것이 핵심이다.
+  analogies:
+    - text: 처음 온 아르바이트생에게 쓰는 업무 메모
+      breaks: 사람은 모르면 되묻지만, AI는 보통 되묻지 않고 짐작해서 일을 진행한다.
+
+tool_calling:
+  aliases: [도구 호출, 툴 콜링, tool calling, function calling, 함수 호출, 툴 사용]
+  type: 과정형
+  definition: AI가 계산기, 검색, 달력 같은 외부 도구를 쓰겠다고 요청하고, 그 결과를 받아 답에 활용하는 것.
+  key_points:
+    - AI가 도구를 직접 실행하는 것이 아니라, 어떤 도구를 어떻게 쓸지 적어 내면 프로그램이 실행한다.
+    - 쓸 수 있는 도구는 만든 사람이 미리 정해 둔다.
+  prerequisites: [llm]
+  misconceptions:
+    - wrong: AI가 내 컴퓨터를 마음대로 조작할 수 있다.
+      right: 미리 연결해 둔 도구만, 프로그램을 거쳐서 쓸 수 있다.
+  analogies:
+    - text: 사장님이 직접 은행에 가지 않고 직원에게 송금 요청서를 써 주는 것
+      breaks: 요청서를 잘못 쓰면 엉뚱한 결과가 오고, AI는 그 결과가 틀렸는지 모를 수 있다.
+
+agent:
+  aliases: [에이전트, AI 에이전트, agent, 에이전틱, agentic]
+  type: 과정형
+  definition: 목표를 받으면 스스로 다음 할 일을 정하고, 도구를 쓰고, 결과를 확인하는 과정을 반복하며 일을 끝내는 AI 시스템.
+  key_points:
+    - 한 번 묻고 한 번 답하는 것과 달리 여러 단계를 스스로 이어 간다.
+    - 중간 결과를 보고 계획을 고친다.
+  prerequisites: [llm, tool_calling]
+  misconceptions:
+    - wrong: 에이전트는 스스로 생각하는 독립된 존재다.
+      right: LLM이 도구 호출을 반복하도록 짠 프로그램이다.
+    - wrong: 에이전트라는 말의 뜻이 하나로 정해져 있다.
+      right: 회사와 제품마다 다르게 쓴다. 여기서는 스스로 다음 단계를 정하며 도구를 반복해 쓰는 것을 뜻한다.
+  analogies:
+    - text: 할 일 목록을 쓰고 하나씩 지워 가며, 막히면 목록을 고치는 사람
+      breaks: 사람보다 쉽게 엉뚱한 방향으로 빠지거나 같은 일을 반복한다. 그래서 사람이 중간에 확인하는 경우가 많다.
+
+mcp:
+  aliases: [MCP, 모델 컨텍스트 프로토콜, Model Context Protocol]
+  type: 과정형
+  definition: AI 앱과 외부 도구, 데이터를 연결하는 방식을 하나로 맞춘 공개 규격.
+  key_points:
+    - 도구를 한 번 MCP 방식으로 만들면, MCP를 지원하는 여러 AI 앱에서 쓸 수 있다.
+    - 예전에는 앱마다 연결 방식을 따로 만들어야 했다.
+  prerequisites: [tool_calling]
+  misconceptions:
+    - wrong: MCP는 AI 모델의 한 종류다.
+      right: 모델이 아니라 연결 규격이다.
+    - wrong: MCP로 연결한 도구는 안전하다.
+      right: 규격은 연결 방법만 정한다. 도구가 믿을 만한지는 따로 확인해야 한다.
+  analogies:
+    - text: USB 포트. 모양이 하나로 정해져서 어떤 기기든 꽂을 수 있다.
+      breaks: USB처럼 꽂기만 하면 끝이 아니다. 어떤 도구를 쓰게 할지 사람이 정하고 허락해야 한다.
+
+multi_agent:
+  aliases: [멀티에이전트, 멀티 에이전트, multi-agent, 다중 에이전트]
+  type: 과정형
+  definition: 역할을 나눈 여러 AI 에이전트가 결과를 주고받으며 하나의 일을 함께 처리하는 방식.
+  key_points:
+    - 기획, 작성, 검토처럼 역할을 나누면 각자 맡은 일에 집중할 수 있다.
+    - 서로의 결과를 검토하게 해서 실수를 줄일 수 있다.
+  prerequisites: [agent]
+  misconceptions:
+    - wrong: 에이전트가 많을수록 결과가 좋아진다.
+      right: 넘기는 과정에서 실수가 쌓이고 비용도 늘어난다. 역할 설계가 중요하다.
+  analogies:
+    - text: 방송국 제작팀. 작가, 촬영, 편집이 순서대로 결과를 넘긴다.
+      breaks: 실제로는 같은 모델에 다른 지시를 준 경우가 많다. 서로 다른 사람이 일하는 것만큼 관점이 다양하지는 않다.
+
+fine_tuning:
+  aliases: [파인튜닝, 미세조정, 미세 조정, fine-tuning, fine tuning]
+  type: 과정형
+  definition: 이미 학습된 AI를 특정 분야나 말투의 자료로 추가 학습시켜 행동을 바꾸는 것.
+  key_points:
+    - 말투, 형식, 특정 작업 방식을 익히게 하는 데 효과적이다.
+    - 자주 바뀌는 사실을 넣는 데는 RAG가 보통 더 맞다.
+  prerequisites: [llm]
+  misconceptions:
+    - wrong: 회사 문서를 파인튜닝하면 AI가 그 내용을 정확히 외운다.
+      right: 사실을 정확히 외우게 하기는 어렵고, 섞이거나 틀리게 말할 수 있다.
+  analogies:
+    - text: 신입 사원 직무 연수
+      breaks: 연수받은 사람은 배운 내용을 출처와 함께 기억하지만, AI는 어디서 배웠는지 구분하지 못한다.

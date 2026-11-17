@@ -1,0 +1,8 @@
+{
+  "name": "shortform-render-html",
+  "private": true,
+  "description": "HTML 장면 렌더러 시범 적용 (HyperFrames)",
+  "dependencies": {
+    "hyperframes": "0.8.222"
+  }
+}

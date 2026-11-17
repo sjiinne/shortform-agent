@@ -1,0 +1,91 @@
+"""HTML 렌더러(HyperFrames) 어댑터: 장면 명세 → HTML 프로젝트 → 검사·정지 화면·MP4.
+
+장(Chapter) 템플릿은 render-html/chapters.py에 있다. 영상은 장면별이 아니라 한 편으로 렌더하고,
+사람 검토용으로는 장면마다 정지 화면 한 장(장 끝 직전)을 뽑는다.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+from app.job import ROOT
+from app.schemas import SceneAudio, SceneSpec
+
+HF_DIR = ROOT / "render-html"
+CLI = HF_DIR / "node_modules" / ".bin" / "hyperframes"
+
+
+class HyperError(RuntimeError):
+    pass
+
+
+def _chapters():
+    spec = importlib.util.spec_from_file_location("chapters", HF_DIR / "chapters.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _run(args: list[str], cwd: Path, timeout: int = 1200) -> str:
+    proc = subprocess.run([str(CLI), *args], cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    if proc.returncode != 0:
+        raise HyperError((proc.stderr or proc.stdout)[-3000:])
+    return proc.stdout
+
+
+def build(specs: list[SceneSpec], audios: dict[int, SceneAudio], out: Path) -> float:
+    return _chapters().build_project([s.model_dump() for s in specs],
+                                     {k: a.model_dump() for k, a in audios.items()}, out)
+
+
+def check(project: Path) -> list[str]:
+    """HyperFrames 검사의 오류(error)만 돌려준다. 경고는 무시."""
+    proc = subprocess.run([str(CLI), "check", "--json"], cwd=project, capture_output=True, text=True, timeout=600)
+    raw = proc.stdout
+    try:
+        data = json.loads(raw[raw.index("{"):])
+    except ValueError:
+        return [f"검사 결과를 읽지 못함: {(proc.stderr or raw)[-300:]}"]
+    errs: list[str] = []
+
+    def walk(o):
+        if isinstance(o, dict):
+            if o.get("severity") == "error":
+                errs.append(f"{o.get('rule') or o.get('code')}: {o.get('message', '')[:200]}")
+            else:
+                for v in o.values():
+                    walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+    walk(data)
+    return errs
+
+
+def stills(project: Path, specs: list[SceneSpec], out_dir: Path) -> dict[int, Path]:
+    """장면마다 끝나기 직전 정지 화면 한 장 (사람 검토용)."""
+    times, t = [], 0.0
+    for s in specs:
+        times.append(round(t + max(0.1, s.duration_sec - 0.45), 2))
+        t += s.duration_sec
+    tmp = project / ".stills"
+    shutil.rmtree(tmp, ignore_errors=True)
+    _run(["snapshot", "--at", ",".join(map(str, times)), "--no-end", "-o", str(tmp)], project)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pngs = sorted(tmp.glob("frame-*.png"))
+    result = {}
+    for s, png in zip(specs, pngs):
+        dst = out_dir / f"scene_{s.scene_id:02d}.png"
+        shutil.copy(png, dst)
+        result[s.scene_id] = dst
+    return result
+
+
+def render(project: Path, out: Path, quality: str = "standard") -> Path:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    _run(["render", "-q", quality, "-o", str(out.resolve())], project)
+    return out

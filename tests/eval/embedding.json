@@ -1,0 +1,123 @@
+{
+ "research": {
+  "concept": "임베딩",
+  "core_idea": "임베딩은 글의 뜻을 숫자 좌표로 바꿔서, 뜻이 비슷한 글끼리 가깝게 놓이게 하는 것이다.",
+  "summary": "임베딩은 글의 뜻을 숫자 목록으로 바꾼다. 뜻이 비슷하면 좌표도 가깝다. 그래서 단어가 달라도 뜻이 비슷한 글을 찾을 수 있다. RAG 같은 검색에서 질문과 비슷한 문서를 고르는 데 쓴다.",
+  "facts": [
+   {
+    "id": "F1",
+    "statement": "임베딩은 글의 뜻을 숫자 목록, 즉 좌표로 바꾼 것이다.",
+    "kind": "definition",
+    "source": "개념지식",
+    "importance": 3
+   },
+   {
+    "id": "F2",
+    "statement": "뜻이 비슷한 글은 좌표도 서로 가깝게 놓인다.",
+    "kind": "key_point",
+    "source": "개념지식",
+    "importance": 3
+   },
+   {
+    "id": "F3",
+    "statement": "같은 단어가 없어도 뜻이 비슷하면 찾아낼 수 있다.",
+    "kind": "key_point",
+    "source": "개념지식",
+    "importance": 2
+   },
+   {
+    "id": "F4",
+    "statement": "임베딩은 키워드가 겹치는지 세는 방식이 아니다.",
+    "kind": "misconception",
+    "source": "개념지식",
+    "importance": 2
+   },
+   {
+    "id": "F5",
+    "statement": "RAG 같은 검색에서 질문과 비슷한 문서를 고르는 데 쓴다.",
+    "kind": "example",
+    "source": "개념지식",
+    "importance": 2
+   },
+   {
+    "id": "F6",
+    "statement": "실제 좌표는 2차원이 아니라 수백에서 수천 개의 방향이 있다.",
+    "kind": "limit",
+    "source": "개념지식",
+    "importance": 2
+   }
+  ],
+  "prerequisites": [],
+  "gaps": []
+ },
+ "plan": {
+  "concept": "임베딩",
+  "key_message": "임베딩은 글의 뜻을 지도 위 위치로 바꿔서, 단어가 달라도 뜻이 비슷한 글을 찾게 해 준다.",
+  "scope": "정의, 뜻이 가까우면 위치도 가깝다는 것, 키워드 검색과의 차이, 활용. 지도는 단순화라는 점을 짚는다.",
+  "analogy": "지도. 뜻이 비슷한 말끼리 가까운 곳에 모여 있다.",
+  "analogy_breaks": "실제 지도는 2차원이 아니라 수백에서 수천 개의 방향이 있다.",
+  "num_scenes": 5,
+  "target_chars": 360,
+  "outline": [
+   {
+    "scene_id": 1,
+    "purpose": "훅",
+    "points": [
+     "강아지 사료를 검색했는데 반려견 먹이 글이 나오는 이유"
+    ],
+    "fact_ids": [
+     "F3"
+    ],
+    "visual_idea": "ChatBubbles"
+   },
+   {
+    "scene_id": 2,
+    "purpose": "정의와 비유",
+    "points": [
+     "글의 뜻을 숫자 좌표로 바꾼다",
+     "뜻 지도에 위치를 정한다"
+    ],
+    "fact_ids": [
+     "F1"
+    ],
+    "visual_idea": "MeaningMap"
+   },
+   {
+    "scene_id": 3,
+    "purpose": "동작 설명",
+    "points": [
+     "뜻이 비슷하면 가까이 놓인다",
+     "질문 위치에서 가까운 글을 찾는다"
+    ],
+    "fact_ids": [
+     "F2",
+     "F5"
+    ],
+    "visual_idea": "MeaningMap"
+   },
+   {
+    "scene_id": 4,
+    "purpose": "오해 바로잡기",
+    "points": [
+     "키워드가 겹치는지 세는 게 아니다"
+    ],
+    "fact_ids": [
+     "F4"
+    ],
+    "visual_idea": "Compare"
+   },
+   {
+    "scene_id": 5,
+    "purpose": "한계와 정리",
+    "points": [
+     "실제 지도는 방향이 수천 개",
+     "뜻으로 찾는 기술이라는 정리"
+    ],
+    "fact_ids": [
+     "F6"
+    ],
+    "visual_idea": "TitleCard"
+   }
+  ]
+ }
+}

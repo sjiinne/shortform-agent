@@ -1,0 +1,62 @@
+{
+  "concept": "환각",
+  "core_idea": "AI는 모르는 것도 그럴듯한 다음 말을 골라 자신 있게 지어낼 수 있다.",
+  "summary": "환각은 AI가 사실이 아닌 내용을 그럴듯하게 만들어 내는 현상이다. LLM은 앞 글 다음에 올 말을 예측해 이어 붙이기 때문에, 모르는 내용도 모른다고 하지 않고 자연스러운 답을 만들 수 있다. 틀린 답도 말투가 자신 있어서 알아차리기 어렵다. 자료를 함께 주거나 출처를 확인하면 줄일 수 있지만 완전히 없앨 수는 없다.",
+  "facts": [
+    {
+      "id": "F1",
+      "statement": "환각은 AI가 사실이 아닌 내용을 그럴듯하게 만들어 내는 현상이다.",
+      "kind": "definition",
+      "source": "개념지식",
+      "importance": 3
+    },
+    {
+      "id": "F2",
+      "statement": "AI는 모르는 것도 모른다고 하지 않고 자연스러운 답을 만들어 낼 수 있다.",
+      "kind": "key_point",
+      "source": "개념지식",
+      "importance": 3
+    },
+    {
+      "id": "F3",
+      "statement": "틀린 답도 말투는 자신 있어 보여서 알아차리기 어렵다.",
+      "kind": "key_point",
+      "source": "개념지식",
+      "importance": 3
+    },
+    {
+      "id": "F4",
+      "statement": "출처를 확인하거나 자료를 함께 주면 줄일 수 있지만 완전히 없앨 수는 없다.",
+      "kind": "limit",
+      "source": "개념지식",
+      "importance": 3
+    },
+    {
+      "id": "F5",
+      "statement": "AI가 일부러 속이는 것이 아니다. 그럴듯한 다음 말을 고르는 방식에서 생긴다.",
+      "kind": "misconception",
+      "source": "개념지식",
+      "importance": 2
+    },
+    {
+      "id": "F6",
+      "statement": "최신 AI도 환각이 없어진 것은 아니다. 중요한 내용은 확인해야 한다.",
+      "kind": "misconception",
+      "source": "개념지식",
+      "importance": 2
+    },
+    {
+      "id": "F7",
+      "statement": "LLM은 지금까지의 글 다음에 올 말을 하나씩 예측해 이어 붙여 답을 만든다.",
+      "kind": "prerequisite",
+      "source": "개념지식",
+      "importance": 2
+    }
+  ],
+  "prerequisites": [
+    "LLM"
+  ],
+  "gaps": [
+    "환각이 얼마나 자주 생기는지 같은 수치는 자료에 없으니 말하지 않는다"
+  ]
+}
