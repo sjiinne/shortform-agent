@@ -13,7 +13,7 @@
   "example": "동네 맛집을 묻는 질문",
   "num_scenes": 9,
   "is_simple": false,
-  "target_chars": 350,
+  "target_chars": 390,
   "outline": [
     {
       "scene_id": 1,

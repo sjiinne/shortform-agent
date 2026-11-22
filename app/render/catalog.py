@@ -38,7 +38,11 @@ CATALOG: dict[str, dict] = {
                      "(문장 빈칸에 들어갈 말 후보 중 그럴듯한 것을 골라 채움. AI가 다음 말을 고르는 방식) | "
                      "split{sentence: 14자 이내(선택), tokens: [조각들] 2~8개, 각 5자 이내, label: 선택, "
                      "alt: 선택 {label, sentence, tokens} (두 문장을 위아래로 놓고 조각 수 비교. 동작 alt로 아래 줄을 쪼갬)} "
-                     "(문장이 조각으로 쪼개지거나, 조각이 하나씩 이어 붙어 문장이 됨. 개수 세기)",
+                     "(문장이 조각으로 쪼개지거나, 조각이 하나씩 이어 붙어 문장이 됨. 개수 세기) | "
+                     "map{points:[{label: 7자 이내, x: -1~1, y: -1~1(위가 +)}] 2~6개, query: 선택 {label: 8자 이내, x, y}, "
+                     "coords: 선택 bool(점마다 숫자 좌표 [x, y, …]를 함께 표시)} "
+                     "(뜻 지도: 글마다 뜻에 따라 좌표가 정해지고, 뜻이 비슷한 글끼리 가까이 놓인다. 질문 점에서 가까운 글을 찾는다. "
+                     "뜻이 비슷한 글은 가깝게, 다른 글은 멀게 둔다)",
         },
         "actions": {
             "show": {"index": "chat: 몇 번째 말풍선"}, "wrong": {"index": "chat: 틀린 말풍선에 ✕"},
@@ -46,7 +50,7 @@ CATALOG: dict[str, dict] = {
             "show_from": {}, "show_to": {}, "block": {"_": "blocked"},
             "slots": {"_": "steps: 빈 자리를 먼저 깔기"}, "step": {"index": "steps: 몇 번째 단계"},
             "all": {"_": "steps: 전체를 한 번 짚기(정리)"},
-            "query": {"_": "search/attach/answer: 질문 카드"}, "docs": {"_": "search: 자료 더미"},
+            "query": {"_": "search/attach/answer: 질문 카드, map: 질문 점"}, "docs": {"_": "search: 자료 더미"},
             "scan": {"_": "search: 돋보기가 훑고 맞는 조각 표시"}, "piece": {"_": "attach: 조각 등장"},
             "attach": {"_": "attach: 조각을 질문에 붙임"}, "send": {"_": "attach: AI에게 건넴"},
             "answer": {"_": "answer: 답변 카드"}, "source": {"_": "answer: 출처"},
@@ -55,6 +59,11 @@ CATALOG: dict[str, dict] = {
             "pick": {"index": "fill: 빈칸에 채울 후보 번호"},
             "split": {"_": "split: 문장에서 조각들이 떨어져 나옴"}, "build": {"_": "split: 조각이 하나씩 이어 붙음(답을 쓸 때)"},
             "count": {"_": "split: 조각 개수 표시(비교면 위 줄 개수 강조)"}, "alt": {"_": "split: 비교 문장(아래 줄)을 쪼갬"}, "highlight": {"index": "split: 조각 하나 강조"},
+            "map": {"_": "map: 빈 지도(좌표 격자) 등장. 쓰지 않으면 지도가 처음부터 보인다"},
+            "place": {"index": "map: 글 하나가 자기 좌표에 꽂힘"}, "places": {"_": "map: 모든 글이 차례로 꽂힘"},
+            "near": {"index": "map: query 이후, 질문에서 그 글까지 실선, 가까운 글 강조"},
+            "far": {"index": "map: query 이후, 질문에서 그 글까지 점선, 먼 글은 흐려짐"},
+            "cluster": {"indices": "map: 뜻이 비슷한 글 번호들(2개 이상)을 감싸는 동네가 번짐"},
             "keyword": {"text": "모든 무대: 핵심어(6자 이내)를 무대 가운데 크게 띄웠다가 무대 위쪽 작은 칩으로 남긴다. "
                                 "개념 이름처럼 꼭 기억할 말을 처음 말하는 순간에만, 영상에서 1~2번"},
         },
@@ -178,6 +187,7 @@ CHAPTER_KINDS = {
     "myth": {"wrong", "cross", "right", "check"},
     "fill": {"sentence", "options", "pick"},
     "split": {"sentence", "split", "build", "count", "highlight", "alt"},
+    "map": {"map", "place", "places", "query", "near", "far", "cluster"},
 }
 
 # ---------- 의미 관계 → 구도 ----------
@@ -210,7 +220,7 @@ RELATIONS: dict[str, dict] = {
     "selection": {"desc": "고르기: 여러 후보 중 가장 그럴듯한 하나를 고른다", "example": "AI가 빈칸에 가장 그럴듯한 다음 말을 고른다",
                   "layouts": ["Chapter:fill"], "planned": "fill"},
     "similarity": {"desc": "유사성: 뜻이 비슷할수록 가깝다", "example": "강아지와 고양이는 가깝고 자동차는 멀다",
-                   "layouts": ["MeaningMap"]},
+                   "layouts": ["MeaningMap", "Chapter:map"]},
     "dialogue": {"desc": "예시 대화: 사람과 AI가 실제로 주고받는 말", "example": "휴가 규정을 물었더니 지어냈다",
                  "layouts": ["ChatBubbles", "Chapter:chat"]},
     "summary": {"desc": "정리: 핵심 한두 문장으로 마무리", "example": "결국 찾은 근거로 답하는 것",
@@ -235,8 +245,10 @@ def layout_of(spec: SceneSpec) -> str:
 def relations_text(html: bool = False) -> str:
     rows = []
     for k, r in RELATIONS.items():
-        lays = [x for x in r["layouts"] if html or not x.startswith("Chapter:")]
-        rows.append(f"- {k}: {r['desc']} (예: {r['example']}) → {', '.join(lays)}")
+        # HTML 렌더러는 장(Chapter) 무대만 그린다. 장 무대가 없는 관계는 아직 쓸 수 없다고 알린다
+        lays = [x for x in r["layouts"] if x.startswith("Chapter:") == html]
+        rows.append(f"- {k}: {r['desc']} (예: {r['example']}) → "
+                    + (", ".join(lays) if lays else "아직 장 무대 없음. 이 관계는 쓰지 말고 문장의 다른 관계로 보여준다"))
     return "\n".join(rows)
 
 
@@ -448,6 +460,24 @@ def _check_params(t: str, p: dict, err) -> None:
                     err("split: sentence는 14자 이내, tokens를 이어 붙이면(띄어쓰기 무시) sentence와 같아야 합니다")
             if st.get("alt") and not st.get("sentence"):
                 err("split: 비교(alt)를 쓰면 위 줄 sentence도 필요합니다")
+        elif kind == "map":
+            pts = st.get("points") or []
+            q = st.get("query")
+            if not 2 <= len(pts) <= 6:
+                err("map: points 2~6개")
+            if len({x.get("label") for x in pts}) != len(pts):
+                err("map: points의 label이 겹칩니다")
+            allp = [(x, 7) for x in pts] + ([(q, 8)] if q else [])
+            for x, lim in allp:
+                if not x.get("label") or _width(x["label"]) > lim:
+                    err(f"map: label '{x.get('label')}'은 1~{lim}자")
+                if not (_num(x.get("x")) and _num(x.get("y"))):
+                    err(f"map: '{x.get('label')}'의 x, y는 -1~1 숫자")
+            ok = [x for x, _ in allp if _num(x.get("x")) and _num(x.get("y"))]
+            for i, u in enumerate(ok):  # 너무 가까우면 이름표가 겹친다
+                for v in ok[i + 1:]:
+                    if abs(u["x"] - v["x"]) < 0.55 and abs(u["y"] - v["y"]) < 0.3:
+                        err(f"map: '{u.get('label')}'와 '{v.get('label')}'가 너무 가까워 이름표가 겹칩니다(x 0.55, y 0.3 이상 떨어뜨리기)")
         elif kind == "fill":
             if not st.get("sentence") or "___" not in st["sentence"] or _width(st["sentence"]) > 14:
                 err("fill: sentence는 빈칸(___)이 있는 14자 이내 문장")
@@ -504,10 +534,24 @@ def _check_beat(t: str, p: dict, b, state: dict, err) -> None:
             return
         if kind in CHAPTER_KINDS and a not in CHAPTER_KINDS[kind]:
             err(f"stage.kind {kind}에서 쓸 수 있는 동작은 {sorted(CHAPTER_KINDS[kind])}입니다 ('{a}' 불가)")
-        n = len((p.get("stage") or {}).get({"chat": "messages", "fill": "options", "split": "tokens"}.get(kind, "steps")) or [])
-        if a in ("show", "wrong", "right", "step", "pick", "highlight") and kind in ("chat", "steps", "fill", "split") \
+        n = len((p.get("stage") or {}).get({"chat": "messages", "fill": "options", "split": "tokens",
+                                             "map": "points"}.get(kind, "steps")) or [])
+        if a in ("show", "wrong", "right", "step", "pick", "highlight", "place", "near", "far") \
+                and kind in ("chat", "steps", "fill", "split", "map") \
                 and not (isinstance(args.get("index"), int) and 0 <= args["index"] < n):
             err(f"{a}: index는 0~{n - 1}")
+        if kind == "map":
+            st = p.get("stage") or {}
+            if a == "query":
+                if not st.get("query"):
+                    err("map: query 동작을 쓰려면 stage.query가 있어야 합니다")
+                state["query"] = True
+            if a in ("near", "far") and not state.get("query"):
+                err(f"map: {a}는 query 다음에만")
+            if a == "cluster":
+                idx = args.get("indices")
+                if not (isinstance(idx, list) and len(idx) >= 2 and all(isinstance(i, int) and 0 <= i < n for i in idx)):
+                    err(f"map: cluster의 indices는 0~{n - 1} 번호 2개 이상")
         return
     if t == "TitleCard" and a == "show_bullet":
         i, n = args.get("index"), len(p.get("bullets") or [])
@@ -662,10 +706,15 @@ def validate_shot(shot, narration: str, html: bool = False) -> list[str]:
     if r is None:
         err(f"relation.type '{shot.relation.type}'이 없습니다. {list(RELATIONS)} 중 하나")
     else:
-        allowed = [x for x in r["layouts"] if html or not x.startswith("Chapter:")]
-        if shot.layout not in allowed:
+        allowed = [x for x in r["layouts"] if x.startswith("Chapter:") == html]
+        if not allowed:
+            err(f"relation '{shot.relation.type}'은 아직 쓸 수 있는 구도가 없습니다. 장면의 다른 관계를 고르세요")
+        elif shot.layout not in allowed:
             err(f"relation '{shot.relation.type}'에는 {allowed} 구도를 씁니다. 지금은 {shot.layout}")
     template = shot.layout.partition(":")[0]
+    if html and template != "Chapter":  # HTML 렌더러(render-html/chapters.py)는 장 템플릿만 그린다
+        err(f"HTML 렌더러에서는 모든 장면을 Chapter 구도로 만듭니다. 지금은 {shot.layout}")
+        return errs
     if template not in CATALOG or (CATALOG[template].get("html_only") and not html):
         err(f"구도 '{shot.layout}'의 템플릿을 쓸 수 없습니다")
         return errs

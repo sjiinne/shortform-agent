@@ -117,7 +117,7 @@
       "scene_id": 3,
       "relation": {
         "type": "intro",
-        "statement": "RAG는 찾고, 붙이고, 답하는 세 단계",
+        "statement": "RAG는 AI가 회사 규정집 같은 자료를 찾아보고 답하게 하는 방법, 순서는 찾고·붙이고·답하고",
         "elements": [
           "RAG예요.",
           "찾고,"

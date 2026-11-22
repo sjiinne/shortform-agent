@@ -167,14 +167,14 @@
         ]
       },
       "layout": "Chapter:split",
-      "focus": "두 조각이 된 한 단어",
+      "focus": "한 단어 'ChatGPT'가 두 조각이 됨",
       "params": {
         "step": 1,
         "stage": {
-          "sentence": "안녕하세요",
+          "sentence": "ChatGPT",
           "tokens": [
-            "안녕",
-            "하세요"
+            "Chat",
+            "GPT"
           ]
         }
       },
@@ -185,23 +185,21 @@
       "build": [
         {
           "at_word": "단어와",
-          "what": "한 단어 카드",
+          "what": "한 단어 'ChatGPT' 카드",
           "action": "sentence",
           "args": {}
         },
         {
           "at_word": "묶다",
-          "what": "자주 붙는 글자끼리 두 조각으로 쪼개짐(예시)",
+          "what": "자주 붙어 나오는 글자 묶음 'Chat'과 'GPT'로 쪼개짐(예시)",
           "action": "split",
           "args": {}
         },
         {
           "at_word": "여러",
-          "what": "둘째 조각 강조",
-          "action": "highlight",
-          "args": {
-            "index": 1
-          }
+          "what": "'토큰 2개' 표시",
+          "action": "count",
+          "args": {}
         }
       ],
       "carry": "",
@@ -256,7 +254,7 @@
       "scene_id": 6,
       "relation": {
         "type": "quantity",
-        "statement": "요금과 한 번에 볼 수 있는 분량이 토큰 개수로 정해진다",
+        "statement": "AI를 쓴 만큼 내는 요금과 한 번에 읽을 수 있는 글의 양이 토큰 개수로 정해진다",
         "elements": [
           "요금도,",
           "개수로"
@@ -283,7 +281,7 @@
       ],
       "build": [
         {
-          "at_word": "그래서",
+          "at_word": "이렇게",
           "what": "질문 문장",
           "action": "sentence",
           "args": {}

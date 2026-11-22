@@ -70,7 +70,7 @@ video:
   preview_height: 960
   min_sec: 40
   max_sec: 60
-  renderer: manim       # manim | html (html: HyperFrames 장 템플릿. 파이프라인 연결 완료, 환각 예시로 끝까지 확인)
+  renderer: html        # html: HyperFrames 장(Chapter) 템플릿(예시 세트가 모두 이 기준) | manim: 옛 템플릿
   font: "Pretendard"   # assets/fonts (OFL 1.1). 자막(libass)도 같은 폴더에서 찾는다
 
 paths:

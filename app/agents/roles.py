@@ -197,9 +197,12 @@ def outliner(cfg: dict, llm: LLM, job: Job, research: Research, memory: AnalogyM
     core_ids = {f.id for f in research.facts if f.importance == 3}
 
     def check(p: Plan) -> list[str]:
-        errs = [] if 3 <= p.num_scenes <= 6 else ["num_scenes는 3~6"]
+        lo_n = 4 if p.is_simple else 6  # 장 하나 5~8초: 55초 영상이면 6~10장, 간단한 개념(약 35초)은 4장부터
+        errs = [] if lo_n <= p.num_scenes <= 10 else [f"num_scenes는 {lo_n}~10 (장 하나는 메시지 하나, 5~8초)"]
         if len(p.outline) != p.num_scenes:
             errs.append(f"outline 장면이 {len(p.outline)}개입니다. num_scenes({p.num_scenes})와 같게 하세요.")
+        if crowded := [s.scene_id for s in p.outline if len(s.points) > 2]:
+            errs.append(f"장면 {crowded}의 points가 3개 이상입니다. 장 하나는 5~8초라 1~2개만 담고, 넘치면 장면을 나누세요.")
         if [s.scene_id for s in p.outline] != list(range(1, len(p.outline) + 1)):
             errs.append("outline의 scene_id는 1부터 순서대로 매기세요.")
         used = {fid for s in p.outline for fid in s.fact_ids}
@@ -345,7 +348,7 @@ def scriptwriter(cfg: dict, llm: LLM, job: Job, plan: Plan, research: Research,
                         narration=" ".join(s.points)[:120] or f"{plan.concept}의 핵심입니다.")
             for s in plan.outline])
 
-    lo, hi = int(plan.target_chars * 0.88), int(plan.target_chars * 1.12)
+    lo, hi = int(plan.target_chars * 0.9), int(plan.target_chars * 1.1)  # 지침과 같은 ±10%
 
     def check(s: Script) -> list[str]:
         errs = []

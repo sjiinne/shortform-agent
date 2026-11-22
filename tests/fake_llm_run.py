@@ -38,6 +38,7 @@ def fake_call(self, job, role, model, messages, out_cls, use_schema):
     if role == "outliner":
         outliner_inputs.append(messages[1]["content"])
         plan = stub_data.STACK_PLAN.model_dump()
+        plan["is_simple"] = True  # 스택 예시는 5장이라 간단한 개념(4~6장)으로 검증받는다
         if calls.count("outliner") == 1:  # 첫 개요는 핵심 사실 F2를 빠뜨려 검증 재요청을 확인
             for s in plan["outline"]:
                 s["fact_ids"] = [f for f in s["fact_ids"] if f != "F2"]
@@ -98,6 +99,7 @@ def main() -> None:
     cfg["paths"]["db"] = "jobs/test.sqlite3"
     cfg["paths"]["memory"] = "jobs/test_memory.json"
     cfg.setdefault("research", {})["web"] = "auto"  # 운영 설정과 상관없이 웹 보충 경로도 시험한다
+    cfg["video"]["renderer"] = "manim"  # 가짜 콘티(스택)가 Manim 템플릿 기준이다. HTML 경로는 예시 세트 렌더로 확인한다
     (ROOT / "jobs" / "test_memory.json").unlink(missing_ok=True)
     pipe = Pipeline(FakeApprover(auto=True), cfg)
     job_id = pipe.create(ROOT / "samples" / "stack_lecture.pdf", "스택")

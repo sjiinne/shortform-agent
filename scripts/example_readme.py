@@ -7,6 +7,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.schemas import Plan, Research, Script, Storyboard  # noqa: E402
 
+
+def _fmt(v) -> str:
+    """콘티 무대 파라미터를 사람이 읽기 좋게: 조각은 '|'로, 필드는 '·'로 잇는다."""
+    if isinstance(v, dict):
+        if set(v) >= {"label"} and len(v) <= 2 and "icon" in v:
+            return str(v["label"])
+        return " · ".join(f"{k} {_fmt(x)}" for k, x in v.items())
+    if isinstance(v, list):
+        return " | ".join(_fmt(x).strip() or "␣" for x in v)
+    return f"'{v}'" if isinstance(v, str) else str(v)
+
+
 for key in sys.argv[1:]:
     D = Path("concepts/examples") / key
     meta = json.loads((D / "meta.json").read_text(encoding="utf-8"))
@@ -24,12 +36,15 @@ for key in sys.argv[1:]:
     L += [f"| {s.scene_id} | {s.purpose} | {' / '.join(s.points)} | {', '.join(s.fact_ids)} |" for s in plan.outline]
     used = {f for s in plan.outline for f in s.fact_ids}
     L.append("\n근거 사실: " + " ".join(f"**{f.id}**({f.source}) {f.statement}" for f in res.facts if f.id in used))
-    L += [f"\n## 2. 대본 ({total}자, 약 {total / 6.6:.0f}초)\n", "| 장 | 내레이션 |\n|---|---|"]
+    L += [f"\n## 2. 대본 ({total}자, 약 {total / 6.5:.0f}초)\n", "| 장 | 내레이션 |\n|---|---|"]
     L += [f"| {s.scene_id} | {s.narration} |" for s in script.scenes]
     L.append(f"\n## 3. 콘티 (화면 구성)\n\n관통 예시 화면 문구: **{board.example_on_screen}** · 장마다 제목·꼬리표·진행 표시 없음\n")
     for sh in board.shots:
         L += [f"### {sh.scene_id}.", f"> {narr[sh.scene_id]}\n", f"- **관계** `{sh.relation.type}`: {sh.relation.statement}",
               f"- **구도** `{sh.layout}` · **주인공**: {sh.focus}"]
+        stage = (sh.params or {}).get("stage") or {}
+        if stage:
+            L.append(f"- **화면 내용**: {_fmt(stage)}")
         L += [f"  - '{b.at_word}' → {b.what}" for b in sh.build]
         if sh.carry:
             L.append(f"- **이어짐**: {sh.carry}")

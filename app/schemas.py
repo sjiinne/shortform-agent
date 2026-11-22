@@ -90,7 +90,7 @@ class Plan(BaseModel):
     example: str = Field("", description="영상 전체를 관통하는 구체적 예시 하나. 예: '회사 휴가 규정을 묻는 질문'")
     num_scenes: int = Field(ge=1, le=10)
     is_simple: bool = Field(False, description="간단한 개념이면 40초 미만도 허용")
-    target_chars: int = Field(360, description="내레이션 목표 글자 수")
+    target_chars: int = Field(380, description="내레이션 목표 글자 수")
     outline: list[OutlineScene] = Field(default_factory=list)
     source_pages: list[int] = Field(default_factory=list, description="시스템이 개요의 fact_ids에서 채운다")
     analogy_is_new: bool = Field(False, description="시스템이 채운다. 비유 기억에 없던 새 비유인지")

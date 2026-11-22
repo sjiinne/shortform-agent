@@ -7,7 +7,7 @@
 - 외우기 공식의 단계마다 색을 정해 두고, 그 단계의 장은 부품을 같은 색으로 칠한다
 - 아이콘보다 단순한 와이어프레임(문서 카드, 질문 카드, 말풍선)
 
-무대 종류(stage.kind): chat, blocked, steps, search, attach, answer, myth
+무대 종류(stage.kind): chat, blocked, steps, search, attach, answer, myth, fill, split, map
 실행: uv run python render-html/chapters.py <job_dir> [--out render-html/rag-chapters]
 """
 
@@ -143,6 +143,22 @@ CSS = """
   .gap .x svg, .card .stamp svg { width: 46px; height: 46px; }
   .strike { position: absolute; left: -20px; right: -20px; top: 46%; height: 14px; border-radius: 7px;
             background: #E2505A; transform-origin: left center; opacity: 0; }
+  /* 뜻 지도: 뜻이 비슷한 글끼리 가까이 놓이는 좌표 지도 */
+  .map { position: relative; width: 820px; height: 820px; border-radius: 36px; overflow: hidden;
+         background-color: #FFFEFA;
+         background-image: linear-gradient(#EFE6D6 2px, transparent 2px), linear-gradient(90deg, #EFE6D6 2px, transparent 2px);
+         background-size: 82px 82px; background-position: -1px -1px; }
+  .map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .pt { position: absolute; width: 320px; margin-left: -160px; margin-top: -17px; display: flex; flex-direction: column;
+        align-items: center; gap: 12px; opacity: 0; z-index: 2; }
+  .pt .dot { width: 34px; height: 34px; border-radius: 17px; border: 5px solid #FFFEFA;
+             box-shadow: 0 3px 8px rgba(107, 82, 50, .35); }
+  .pt .pl { font-weight: 700; font-size: 40px; padding: 8px 22px; border-radius: 16px; text-align: center; line-height: 1.15;
+            border: 3px solid transparent; }
+  .pt .xy { display: block; font-weight: 600; font-size: 26px; color: #8A8173; letter-spacing: .02em; }
+  .pt.qp .dot { width: 44px; height: 44px; border-radius: 22px; }
+  .pt.qp { margin-top: -22px; }
+  .pt.qp .pl { background: #2B2F3D; color: #fff; }
 """
 
 
@@ -462,6 +478,85 @@ class Scene:
         elif a == "highlight":
             i = args.get("index", 0)
             self.js.append(f'tl.to("#{self.id(f"t{i}")}", {{scale: 1.2, duration: .2, yoyo: true, repeat: 1}}, {t:.3f});')
+
+    # ---- 뜻 지도 ----
+    MAP, MAP_PAD = 820, 130  # 지도 한 변(px), 가장자리 여백(글자가 지도 밖으로 나가지 않게)
+
+    def _xy(self, pt: dict) -> tuple[float, float]:
+        """x, y(-1~1, 위가 +) → 지도 안 픽셀 좌표."""
+        span = self.MAP - 2 * self.MAP_PAD
+        return (round(self.MAP_PAD + (pt["x"] + 1) / 2 * span, 1), round(self.MAP_PAD + (1 - pt["y"]) / 2 * span, 1))
+
+    def stage_map(self, st: dict) -> str:
+        """뜻 지도: 글(점)이 뜻에 따라 좌표에 놓이고, 뜻이 비슷한 글끼리 가까이 모인다.
+        질문 점(query)을 놓고 가까운 글은 실선으로 잇고(near), 먼 글은 점선으로 잇고 흐리게 한다(far)."""
+        pts, q = st["points"], st.get("query")
+        col, soft = self.color, STEP_SOFT.get(self.step, "#FCE3E5")
+        svg = []
+        # 묶음(cluster)은 동작 인자로 정해지므로 미리 타원을 만들어 둔다
+        clusters = [b["args"].get("indices") or [] for b in self.spec.get("beats", []) if b["action"] == "cluster"]
+        self._clusters = []
+        for n, idx in enumerate(clusters):
+            xs, ys = zip(*(self._xy(pts[i]) for i in idx))
+            cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+            rx, ry = (max(xs) - min(xs)) / 2 + 150, (max(ys) - min(ys)) / 2 + 95
+            self._clusters.append((cx, cy, rx, ry))
+            svg.append(f'<ellipse id="{self.id(f"cl{n}")}" cx="{cx}" cy="{cy + 20}" rx="0" ry="0" fill="{soft}" '
+                       f'stroke="{col}" stroke-width="4" stroke-dasharray="12 12" opacity="0"/>')
+        if q:  # 질문에서 각 글까지 잇는 선(처음엔 길이 0)
+            qx, qy = self._xy(q)
+            for i, p in enumerate(pts):
+                svg.append(f'<line id="{self.id(f"ln{i}")}" x1="{qx}" y1="{qy}" x2="{qx}" y2="{qy}" stroke-linecap="round"/>')
+        coords = st.get("coords")
+        # place/places 동작이 없는 장(앞 장에서 이어지는 지도)은 글이 처음부터 놓여 있다
+        shown = "" if any(b["action"] in ("place", "places") for b in self.spec.get("beats", [])) else ";opacity:1"
+        out = []
+        for i, p in enumerate(pts):
+            x, y = self._xy(p)
+            xy = (f'<span class="xy">[{p["x"]:.2f}, {p["y"]:.2f}, …]</span>' if coords else "")
+            out.append(f'<div class="pt" id="{self.id(f"p{i}")}" style="left:{x}px;top:{y}px{shown}">'
+                       f'<div class="dot" id="{self.id(f"dot{i}")}" style="background:{col}"></div>'
+                       f'<div class="pl paper" id="{self.id(f"pl{i}")}">{esc(p["label"])}{xy}</div></div>')
+        if q:
+            x, y = self._xy(q)
+            out.append(f'<div class="pt qp" id="{self.id("qp")}" style="left:{x}px;top:{y}px">'
+                       f'<div class="dot" style="background:#2B2F3D"></div><div class="pl">{esc(q["label"])}</div></div>')
+        pop = " pop" if any(b["action"] == "map" for b in self.spec.get("beats", [])) else ""  # map 동작이 없으면 처음부터 보인다
+        return (f'<div class="map paper{pop}" id="{self.id("map")}"><svg viewBox="0 0 {self.MAP} {self.MAP}">{"".join(svg)}</svg>'
+                f'{"".join(out)}</div>')
+
+    def beat_map(self, a: str, args: dict, t: float):
+        st = self.p["stage"]
+        pts = st["points"]
+        if a == "map":
+            self.appear(f'#{self.id("map")}', t)
+        elif a in ("place", "places"):  # 점이 위에서 떨어져 자기 좌표에 꽂힌다
+            idx = [args.get("index", 0)] if a == "place" else range(len(pts))
+            for k, i in enumerate(idx):
+                self.js.append(f'tl.fromTo("#{self.id(f"p{i}")}", {{opacity: 0, y: -70, scale: .6}}, {{opacity: 1, y: 0, scale: 1, '
+                               f'duration: .45, ease: "back.out(1.8)"}}, {t + k * .14:.3f});')
+        elif a == "query":
+            self.js.append(f'tl.fromTo("#{self.id("qp")}", {{opacity: 0, scale: 0, rotation: -12}}, {{opacity: 1, scale: 1, '
+                           f'rotation: 0, duration: .5, ease: "back.out(2.2)"}}, {t:.3f});')
+        elif a in ("near", "far"):  # 질문에서 그 글까지 선이 뻗는다. 가까우면 실선+강조, 멀면 점선+흐리게
+            i = args.get("index", 0)
+            x, y = self._xy(pts[i])
+            ln = f"#{self.id(f'ln{i}')}"
+            if a == "near":
+                self.js.append(f'tl.set("{ln}", {{attr: {{stroke: "{self.color}", "stroke-width": 9}}}}, 0);')
+            else:
+                self.js.append(f'tl.set("{ln}", {{attr: {{stroke: "#B9A88C", "stroke-width": 6, "stroke-dasharray": "4 16"}}}}, 0);')
+            self.js.append(f'tl.to("{ln}", {{attr: {{x2: {x}, y2: {y}}}, duration: .5, ease: "power3.out"}}, {t:.3f});')
+            if a == "near":
+                self.js.append(f'tl.to("#{self.id(f"dot{i}")}", {{scale: 1.5, duration: .22, yoyo: true, repeat: 1}}, {t + .45:.3f});')
+                self.js.append(f'tl.to("#{self.id(f"pl{i}")}", {{borderColor: "{self.color}", scale: 1.08, duration: .3}}, {t + .45:.3f});')
+            else:
+                self.js.append(f'tl.to("#{self.id(f"p{i}")}", {{opacity: .4, duration: .35}}, {t + .4:.3f});')
+        elif a == "cluster":  # 뜻이 비슷한 글들을 감싸는 동네가 번진다
+            n = self._cl_n = getattr(self, "_cl_n", -1) + 1
+            cx, cy, rx, ry = self._clusters[n]
+            self.js.append(f'tl.fromTo("#{self.id(f"cl{n}")}", {{attr: {{rx: 0, ry: 0}}, opacity: 0}}, '
+                           f'{{attr: {{rx: {rx}, ry: {ry}}}, opacity: .9, duration: .6, ease: "expo.out"}}, {t:.3f});')
 
     # ---- 핵심어: 무대 가운데에 크게 떴다가 무대 위쪽 작은 칩으로 남는다 ----
     def keyword(self, text: str, t: float, n: int) -> str:
