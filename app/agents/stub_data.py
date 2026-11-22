@@ -55,19 +55,19 @@ STACK_SCRIPT = Script(
     scenes=[
         ScriptScene(scene_id=1, visual_intent="제목 카드와 접시 비유",
                     narration="스택은 접시를 쌓는 것과 같아요. 마지막에 올린 접시를 가장 먼저 꺼내죠. "
-                              "이 규칙 하나가 스택의 전부입니다."),
+                              "이 규칙 하나가 스택의 전부예요."),
         ScriptScene(scene_id=2, visual_intent="빈 스택에 A, B, C를 차례로 push",
-                    narration="스택에 데이터를 넣는 동작을 push라고 합니다. A를 넣고, B를 넣고, C를 넣으면 "
-                              "항상 맨 위에 차곡차곡 쌓입니다."),
+                    narration="스택에 데이터를 넣는 동작을 push라고 해요. A를 넣고, B를 넣고, C를 넣으면 "
+                              "항상 맨 위에 차곡차곡 쌓이죠."),
         ScriptScene(scene_id=3, visual_intent="맨 위에서부터 pop, LIFO 강조",
-                    narration="꺼내는 동작은 pop입니다. 맨 위의 C가 먼저 나오고, 그다음 B가 나옵니다. "
-                              "나중에 들어온 것이 먼저 나온다고 해서 LIFO라고 부릅니다."),
+                    narration="꺼내는 동작은 pop이에요. 맨 위의 C가 먼저 나오고, 그다음 B가 나와요. "
+                              "나중에 들어온 것이 먼저 나온다고 해서 LIFO라고 불러요."),
         ScriptScene(scene_id=4, visual_intent="peek으로 맨 위만 확인, O(1) 표시",
                     narration="맨 위를 꺼내지 않고 확인만 하는 것은 peek입니다. push, pop, peek 모두 "
-                              "맨 위에서만 일어나서 아주 빠르게 끝납니다."),
+                              "맨 위에서만 일어나서 아주 빠르게 끝나요."),
         ScriptScene(scene_id=5, visual_intent="활용 사례 세 가지 목록",
                     narration="브라우저의 뒤로 가기, 프로그램의 함수 호출, 편집기의 실행 취소가 모두 스택으로 "
-                              "동작합니다. 마지막 것부터 되돌린다, 이것만 기억하세요."),
+                              "동작해요. 마지막 것부터 되돌린다, 이것만 기억하세요."),
     ],
 )
 

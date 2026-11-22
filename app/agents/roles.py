@@ -24,6 +24,7 @@ from pydantic import BaseModel
 from app.adapters.llm import LLM, prompt
 from app.adapters.tts import probe_duration
 from app.agents import stub_data
+from app.script_rules import check_mnemonic, check_script
 from app.job import Job
 from app.render.catalog import CATALOG, catalog_text, layout_of, validate_shot, validate_spec
 from app.knowledge import concept_key, knowledge_brief
@@ -209,6 +210,7 @@ def outliner(cfg: dict, llm: LLM, job: Job, research: Research, memory: AnalogyM
         if bad := used - fact_ids:
             errs.append(f"없는 fact id를 썼습니다: {sorted(bad)}. 조사 결과의 id만 쓰세요.")
         # 사람이 수정을 요청했으면 그 요청이 우선이다(예: "임베딩은 빼 줘"로 핵심 사실을 일부러 빼는 경우).
+        errs += check_mnemonic(p.mnemonic)
         if (missing := core_ids - used) and not feedback:
             errs.append(f"핵심 사실(importance 3) {sorted(missing)}이 개요에 빠졌습니다.")
         if not remembered and p.analogy and _norm_analogy(p.analogy) in taken:
@@ -364,6 +366,8 @@ def scriptwriter(cfg: dict, llm: LLM, job: Job, plan: Plan, research: Research,
                 errs.append(f"장면 {sc.scene_id}: 괄호, 따옴표, 줄바꿈을 쓰지 마세요.")
         if [sc.scene_id for sc in s.scenes] != list(range(1, len(s.scenes) + 1)):
             errs.append("scene_id는 1부터 순서대로 매기세요.")
+        # 사람 검토로 확정한 말투·연결 규칙 중 코드로 확실히 잡히는 것 (편집장에게 가기 전에 거른다)
+        errs += check_script([sc.narration for sc in s.scenes], plan.mnemonic, cfg.get("tts", {}).get("pronounce"))
         return errs
 
     budget = scene_budgets(plan)
