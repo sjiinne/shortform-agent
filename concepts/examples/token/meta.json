@@ -1,5 +1,6 @@
 {
  "concept_key": "token",
- "type": "단위·양 개념",
- "reviewed": true
+ "type": "단위·양형",
+ "reviewed": true,
+ "note": "단위·양 개념"
 }

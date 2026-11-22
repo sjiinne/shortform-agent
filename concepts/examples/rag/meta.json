@@ -1,5 +1,6 @@
 {
  "concept_key": "rag",
- "type": "과정형 + 약어 이름 풀이",
- "reviewed": true
+ "type": "과정형",
+ "reviewed": true,
+ "note": "과정형 + 약어 이름 풀이"
 }

@@ -265,6 +265,7 @@ EXEMPLARS_DIR = Path(__file__).resolve().parents[2] / "concepts" / "exemplars"
 
 
 EXAMPLES_DIR = Path(__file__).resolve().parents[2] / "concepts" / "examples"
+EXAMPLES_MAX = 4  # 단계마다 보여 줄 예시 세트 상한. 지금은 있는 예시를 다 보여 준다(같은 개념 제외)
 
 
 def example_sets(concept: str, n: int = 1) -> list[dict]:
@@ -283,47 +284,61 @@ def example_sets(concept: str, n: int = 1) -> list[dict]:
             continue
         sets.append({"meta": meta, **{f: json.loads(p.read_text(encoding="utf-8")) for f, p in files.items()}})
     sets.sort(key=lambda s: (s["meta"].get("type") != ctype, not s["meta"].get("reviewed", False)))
+    for s in sets:
+        s["same_type"] = bool(ctype) and s["meta"].get("type") == ctype
     return sets[:n]
 
 
+def _example_tag(s: dict) -> str:
+    """예시마다 같은 유형인지 알려 준다. 다른 유형은 장 구성이 다를 수 있어 형식만 참고하게 한다."""
+    t = s["meta"].get("type", "")
+    return f"같은 유형({t})" if s.get("same_type") else f"다른 유형({t}): 장 구성은 다를 수 있으니 형식만 참고"
+
+
 def outline_example_text(concept: str) -> str:
-    """개요 에이전트용: 같은 유형 예시 개요 하나(구조만 참고)."""
-    sets = example_sets(concept, 1)
-    if not sets:
+    """개요 에이전트용: 예시 개요들(같은 유형 먼저). 구조와 공식·예시 정하는 방식만 참고."""
+    blocks = []
+    for st in example_sets(concept, EXAMPLES_MAX):
+        p = st["plan"]
+        lines = [f"[{s['scene_id']}] {s['purpose']}: {' / '.join(s['points'])}" for s in p["outline"]]
+        blocks.append(f"예시: {p['concept']}, {_example_tag(st)}\n"
+                      f"핵심 메시지: {p['key_message']}\n외우기 공식: {' · '.join(p.get('mnemonic') or [])}"
+                      f"{' (' + p['mnemonic_source'] + ')' if p.get('mnemonic_source') else ''}\n관통 예시: {p.get('example', '')}\n"
+                      + "\n".join(lines))
+    if not blocks:
         return ""
-    p = sets[0]["plan"]
-    lines = [f"[{s['scene_id']}] {s['purpose']}: {' / '.join(s['points'])}" for s in p["outline"]]
-    return (f"좋은 개요 예시({p['concept']}, {sets[0]['meta'].get('type', '')}). 구조와 공식·예시 정하는 방식만 참고하고 내용은 베끼지 않는다:\n"
-            f"핵심 메시지: {p['key_message']}\n외우기 공식: {' · '.join(p.get('mnemonic') or [])}"
-            f"{' (' + p['mnemonic_source'] + ')' if p.get('mnemonic_source') else ''}\n관통 예시: {p.get('example', '')}\n"
-            + "\n".join(lines) + "\n\n")
+    return ("좋은 개요 예시. 구조와 공식·예시 정하는 방식만 참고하고 내용은 베끼지 않는다:\n\n"
+            + "\n\n".join(blocks) + "\n\n")
 
 
 def storyboard_example_text(concept: str) -> str:
-    """콘티 에이전트용: 같은 유형 예시 콘티 하나(무대 고르기, 장 사이 연결, 핵심어 쓰는 법 참고)."""
-    sets = example_sets(concept, 1)
-    if not sets:
+    """콘티 에이전트용: 예시 콘티들(같은 유형 먼저). 무대 고르기, 장 사이 연결, 핵심어 쓰는 법 참고."""
+    blocks = []
+    for st in example_sets(concept, EXAMPLES_MAX):
+        narr = {s["scene_id"]: s["narration"] for s in st["script"]["scenes"]}
+        b = st["storyboard"]
+        out = []
+        for sh in b["shots"]:
+            steps = "; ".join(f"'{x['at_word']}' {x['action']}{x['args'] or ''} ({x['what']})" for x in sh["build"])
+            out.append(f"[{sh['scene_id']}] {narr.get(sh['scene_id'], '')}\n"
+                       f"  관계 {sh['relation']['type']}: {sh['relation']['statement']} → {sh['layout']}, 주인공: {sh['focus']}\n"
+                       f"  params: {json.dumps(sh['params'], ensure_ascii=False)}\n  build: {steps}"
+                       + (f"\n  이어짐: {sh['carry']}" if sh.get("carry") else ""))
+        blocks.append(f"예시: {b['concept']}, {_example_tag(st)}, 관통 예시 화면 문구: {b.get('example_on_screen', '')}\n"
+                      + "\n".join(out))
+    if not blocks:
         return ""
-    narr = {s["scene_id"]: s["narration"] for s in sets[0]["script"]["scenes"]}
-    b = sets[0]["storyboard"]
-    out = []
-    for sh in b["shots"]:
-        steps = "; ".join(f"'{x['at_word']}' {x['action']}{x['args'] or ''} ({x['what']})" for x in sh["build"])
-        out.append(f"[{sh['scene_id']}] {narr.get(sh['scene_id'], '')}\n"
-                   f"  관계 {sh['relation']['type']}: {sh['relation']['statement']} → {sh['layout']}, 주인공: {sh['focus']}\n"
-                   f"  params: {json.dumps(sh['params'], ensure_ascii=False)}\n  build: {steps}"
-                   + (f"\n  이어짐: {sh['carry']}" if sh.get("carry") else ""))
-    return (f"좋은 콘티 예시({b['concept']}, 관통 예시 화면 문구: {b.get('example_on_screen', '')}). "
-            "무대 고르기와 장 사이 연결 방식만 참고하고 내용은 베끼지 않는다:\n" + "\n".join(out) + "\n\n")
+    return ("좋은 콘티 예시. 무대 고르기와 장 사이 연결 방식만 참고하고 내용은 베끼지 않는다:\n\n"
+            + "\n\n".join(blocks) + "\n\n")
 
 
-def exemplars_text(concept: str, n: int = 2) -> str:
+def exemplars_text(concept: str, n: int = EXAMPLES_MAX) -> str:
     """대본 작가용 예시 대본 n편: 같은 유형의 예시 세트를 먼저, 모자라면 concepts/exemplars/의 검토된 대본."""
     from app.knowledge import concept_key
 
     key = concept_key(concept)
     picked = [{"concept": s["script"]["concept"], "analogy": s["plan"].get("analogy"), "mnemonic": s["plan"].get("mnemonic"),
-               "scenes": s["script"]["scenes"]} for s in example_sets(concept, n)]
+               "scenes": s["script"]["scenes"], "tag": _example_tag(s)} for s in example_sets(concept, n)]
     seen = {p["concept"] for p in picked}
     if len(picked) < n:
         cands = [json.loads(f.read_text(encoding="utf-8")) for f in sorted(EXEMPLARS_DIR.glob("*.json")) if f.stem != key]
@@ -335,7 +350,8 @@ def exemplars_text(concept: str, n: int = 2) -> str:
     for ex in picked:
         lines = [f"[{s['scene_id']}] {s['narration']}" for s in ex["scenes"]]
         extra = f", 외우기 공식: {' · '.join(ex['mnemonic'])}" if ex.get("mnemonic") else ""
-        blocks.append(f"예시: {ex['concept']} (비유: {ex.get('analogy') or '-'}{extra})\n" + "\n".join(lines))
+        tag = f", {ex['tag']}" if ex.get("tag") else ""
+        blocks.append(f"예시: {ex['concept']} (비유: {ex.get('analogy') or '-'}{extra}{tag})\n" + "\n".join(lines))
     return ("좋은 대본 예시(말투, 훅, 문장 길이, 오해를 짚는 방식을 참고하되 내용과 표현은 베끼지 않는다):\n"
             + "\n\n".join(blocks) + "\n\n")
 
