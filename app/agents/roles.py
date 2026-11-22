@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import subprocess
 import tempfile
 from pathlib import Path
@@ -48,6 +49,8 @@ from app.schemas import (
     Shot,
     Storyboard,
 )
+
+log = logging.getLogger(__name__)
 
 SOURCE_LIMIT = 12000  # 팩트체크에 넣을 참고자료 최대 글자 수
 
@@ -477,7 +480,25 @@ def storyboarder(cfg: dict, llm: LLM, job: Job, plan: Plan, script: Script,
         keep = {s.scene_id: s for s in previous.shots}
         keep.update({s.scene_id: s for s in out.shots})
         out = previous.model_copy(update={"shots": [keep[k] for k in sorted(keep)]})
+    log_fallback_stages(job, out, narr)
     return out
+
+
+def log_fallback_stages(job: Job, board: Storyboard, narr: dict[int, str]) -> None:
+    """범용 무대(전용 무대가 없는 관계)를 쓴 장을 기록한다. 자주 나오는 관계부터 전용 무대를 만든다.
+    작업 폴더의 fallback_stages.json(이 작업)과 jobs/fallback_stages.jsonl(전체 누적)에 남긴다."""
+    from app.render.catalog import FALLBACK_LAYOUT
+
+    rows = [{"job": job.id, "concept": board.concept, "scene_id": sh.scene_id, "relation": sh.relation.type,
+             "statement": sh.relation.statement, "narration": narr.get(sh.scene_id, ""),
+             "layout": sh.params.get("stage", {}).get("layout", "row")}
+            for sh in board.shots if sh.layout == FALLBACK_LAYOUT]
+    job.dir.mkdir(parents=True, exist_ok=True)
+    (job.dir / "fallback_stages.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+    if rows:
+        log.info("범용 무대를 쓴 장 %d개: %s", len(rows), ", ".join(f"{r['scene_id']}장({r['relation']})" for r in rows))
+        with (job.dir.parent / "fallback_stages.jsonl").open("a", encoding="utf-8") as fh:
+            fh.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
 
 
 def director(cfg: dict, llm: LLM, job: Job, script: Script, durations: dict[int, float],

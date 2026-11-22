@@ -7,7 +7,7 @@
 - 외우기 공식의 단계마다 색을 정해 두고, 그 단계의 장은 부품을 같은 색으로 칠한다
 - 아이콘보다 단순한 와이어프레임(문서 카드, 질문 카드, 말풍선)
 
-무대 종류(stage.kind): chat, blocked, steps, search, attach, answer, myth, fill, split, map
+무대 종류(stage.kind): chat, blocked, steps, search, attach, answer, myth, fill, split, map, board(범용)
 실행: uv run python render-html/chapters.py <job_dir> [--out render-html/rag-chapters]
 """
 
@@ -24,7 +24,7 @@ HF = Path(__file__).resolve().parent
 W, H = 1080, 1920
 
 # 외우기 공식 단계 색 (1, 2, 3단계)
-STEP = {1: "#3E7BEA", 2: "#B87908", 3: "#18875A"}  # 글자로도 쓰여서 종이 배경 대비 3:1 이상
+STEP = {1: "#3E7BEA", 2: "#A86F07", 3: "#18875A"}  # 글자로도 쓰여서 종이 배경 대비 3:1 이상
 STEP_SOFT = {1: "#DCE7FC", 2: "#FCEBC4", 3: "#D3F0E2"}
 ACCENT = "#E2505A"
 
@@ -42,6 +42,59 @@ CROSS = ('<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" 
          '<path d="M6 6l12 12M18 6L6 18"/></svg>')
 CLIP = ('<svg viewBox="0 0 24 48" fill="none" stroke="#8C7B62" stroke-width="3" stroke-linecap="round">'
         '<path d="M8 14v20a4 4 0 0 0 8 0V10a6 6 0 0 0-12 0v26a8 8 0 0 0 16 0V16"/></svg>')
+
+# 선 아이콘(그림체 통일: 한 가지 굵기의 선). 장면에 나타날 때 펜으로 그리듯 그려진다(draw-on).
+LINE = {
+    "robot": '<rect x="4.5" y="8" width="15" height="11.5" rx="3.5"/><path d="M12 8V4.5"/><circle cx="12" cy="3.5" r="1"/>'
+             '<circle cx="9.3" cy="13.3" r="1.1"/><circle cx="14.7" cy="13.3" r="1.1"/><path d="M10 16.7h4"/>',
+    "person": '<circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/>',
+    "people": '<circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20.5a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.6"/><path d="M17.5 14.5a5 5 0 0 1 4.5 5"/>',
+    "document": '<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/><path d="M9 13h7"/><path d="M9 17h5"/>',
+    "memo": '<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/><path d="M9 13h7"/><path d="M9 17h5"/>',
+    "notepad": '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.5v3M15 2.5v3"/><path d="M8.5 10.5h7M8.5 14.5h7M8.5 18h4"/>',
+    "search": '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/>',
+    "thought": '<path d="M6.5 16.5a4 4 0 1 1 1.2-7.8 5 5 0 0 1 9.4 1.6 3.1 3.1 0 1 1 .3 6.2z"/><circle cx="6" cy="20" r="1.1"/>',
+    "brain": '<path d="M6.5 16.5a4 4 0 1 1 1.2-7.8 5 5 0 0 1 9.4 1.6 3.1 3.1 0 1 1 .3 6.2z"/><circle cx="6" cy="20" r="1.1"/>',
+    "idea": '<path d="M9 17.5h6"/><path d="M10 21h4"/><path d="M8.5 14.5a6 6 0 1 1 7 0c-.8.6-1.2 1.4-1.2 2.3V17.5H9.7v-.7c0-.9-.4-1.7-1.2-2.3z"/>',
+    "tools": '<path d="M15.5 3.5a4.5 4.5 0 0 0-4.3 5.8L4 16.5 7.5 20l7.2-7.2a4.5 4.5 0 0 0 5.8-4.3l-2.7 2.7-2.8-.7-.7-2.8z"/>',
+    "toolbox": '<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M9 8V5.5h6V8"/><path d="M3 13h18"/><path d="M10.5 13v2h3v-2"/>',
+    "check": '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/><path d="M7.8 10.6l1.9 1.9 3.6-3.6"/>',
+    "list_check": '<path d="M4 6.5l1.5 1.5 3-3"/><path d="M4 12.5l1.5 1.5 3-3"/><path d="M4 18.5l1.5 1.5 3-3"/><path d="M12 7h8M12 13h8M12 19h8"/>',
+    "wrong": '<circle cx="12" cy="12" r="8.5"/><path d="M9 9l6 6M15 9l-6 6"/>',
+    "warning": '<path d="M12 3.5l9 16H3z"/><path d="M12 10v4.5"/><path d="M12 17.5v.01"/>',
+    "question": '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6"/><path d="M12 16.8v.01"/>',
+    "cabinet": '<rect x="4.5" y="3" width="15" height="18" rx="2"/><path d="M4.5 12h15"/><path d="M10 7.5h4M10 16.5h4"/>',
+    "folder": '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/>',
+    "archive": '<rect x="3" y="4" width="18" height="4.5" rx="1"/><path d="M4.5 8.5V19a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1V8.5"/><path d="M10 12.5h4"/>',
+    "open_book": '<path d="M3 5.5c3-1.5 6-1.5 9 .5 3-2 6-2 9-.5V19c-3-1.5-6-1.5-9 .5-3-2-6-2-9-.5z"/><path d="M12 6v13.5"/>',
+    "books": '<path d="M3 5.5c3-1.5 6-1.5 9 .5 3-2 6-2 9-.5V19c-3-1.5-6-1.5-9 .5-3-2-6-2-9-.5z"/><path d="M12 6v13.5"/>',
+    "database": '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',
+    "chat": '<path d="M4 5.5h16v10.5H10l-4.5 3.5V16H4z"/><path d="M8 9.5h8M8 12.5h5"/>',
+    "mail": '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3.5 7l8.5 6 8.5-6"/>',
+    "lock": '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2.5"/>',
+    "web": '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z"/>',
+    "computer": '<rect x="3" y="4.5" width="18" height="12" rx="1.5"/><path d="M9 20.5h6M12 16.5v4"/>',
+    "laptop": '<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19l-2-4h-15z"/>',
+    "link": '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    "repeat": '<path d="M4 11.5a7.5 7.5 0 0 1 13.5-4.5"/><path d="M18 3.5v3.8h-3.8"/><path d="M20 12.5a7.5 7.5 0 0 1-13.5 4.5"/><path d="M6 20.5v-3.8h3.8"/>',
+    "refresh": '<path d="M4 11.5a7.5 7.5 0 0 1 13.5-4.5"/><path d="M18 3.5v3.8h-3.8"/><path d="M20 12.5a7.5 7.5 0 0 1-13.5 4.5"/><path d="M6 20.5v-3.8h3.8"/>',
+    "map": '<path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',
+    "pin": '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+    "calendar": '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17"/><path d="M8 3v4M16 3v4"/>',
+    "hourglass": '<path d="M6.5 3h11M6.5 21h11"/><path d="M7.5 3c0 5 9 5 9 9s-9 4-9 9"/><path d="M16.5 3c0 5-9 5-9 9s9 4 9 9"/>',
+    "coin": '<circle cx="12" cy="12" r="8.5"/><path d="M14.5 9.2a2.8 2.8 0 0 0-2.5-1.2c-1.5 0-2.5.8-2.5 2s1 1.6 2.5 2 2.5.8 2.5 2-1 2-2.5 2a2.8 2.8 0 0 1-2.5-1.2"/><path d="M12 6.5V8M12 16v1.5"/>',
+    "puzzle": '<path d="M5 8h3.5a2 2 0 1 1 4 0H16v3.5a2 2 0 1 1 0 4V19H5z"/>',
+    "plug": '<path d="M9 3v5M15 3v5"/><path d="M6.5 8h11v3a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.5V21"/>',
+    "sparkles": '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M18.5 16l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
+    "server": '<rect x="4" y="4" width="16" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="16" height="6.5" rx="1.5"/><path d="M7.5 7.3h.01M7.5 16.8h.01"/>',
+    "cloud": '<path d="M7 18.5a4.5 4.5 0 1 1 1-8.9 5.5 5.5 0 0 1 10.4 2A3.5 3.5 0 1 1 18 18.5z"/>',
+    "inbox": '<path d="M3.5 13.5l2.5-8h12l2.5 8V19a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/><path d="M3.5 13.5h5l1 2.5h5l1-2.5h5"/>',
+    "school": '<path d="M2.5 9.5L12 5l9.5 4.5L12 14z"/><path d="M6.5 11.5v4.5c3 2.5 8 2.5 11 0v-4.5"/><path d="M21.5 9.5v5"/>',
+    "chart": '<path d="M4 20.5h16"/><path d="M7 20.5v-6M12 20.5V7M17 20.5v-9.5"/>',
+    "key": '<circle cx="8" cy="15.5" r="4.5"/><path d="M11.2 12.3 20 3.5"/><path d="M17 6.5l2.5 2.5M14.5 9l2 2"/>',
+    "shield": '<path d="M12 3l7.5 3v5.5c0 4.5-3.2 8-7.5 9.5-4.3-1.5-7.5-5-7.5-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/>',
+    "gear": '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle cx="12" cy="12" r="6.5"/>',
+}
 
 CSS = """
   #root { position: absolute; inset: 0; font-family: 'Pretendard', sans-serif; color: #1D2130; word-break: keep-all; }
@@ -159,6 +212,53 @@ CSS = """
   .pt.qp .dot { width: 44px; height: 44px; border-radius: 22px; }
   .pt.qp { margin-top: -22px; }
   .pt.qp .pl { background: #2B2F3D; color: #fff; }
+  /* 선 아이콘: 펜으로 그리듯 나타난다 */
+  .li { overflow: visible; }
+  .li * { stroke-dasharray: 1; stroke-dashoffset: 0; }
+  /* 원형 노드: 흰 원 + 옅은 단계 색 + 단계 색 테두리 + 선 아이콘 (그림체 통일) */
+  .node { position: relative; display: flex; flex-direction: column; align-items: center; }
+  .disc { position: relative; width: 210px; height: 210px; border-radius: 50%; background: #FFFEFA; display: flex;
+          align-items: center; justify-content: center; box-shadow: 0 10px 28px rgba(107, 82, 50, .16); }
+  .disc::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--ns); opacity: .75; }
+  .disc::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 6px solid var(--nc); }
+  .disc .li { position: relative; width: 116px; height: 116px; }
+  .node .nl { margin-top: 18px; font-weight: 800; font-size: 52px; color: var(--nc); white-space: nowrap; }
+  .node.big .disc { width: 260px; height: 260px; }
+  .node.big .disc .li { width: 146px; height: 146px; }
+  .card.plain { background: none; box-shadow: none; padding: 10px 30px; }
+  .av { width: 104px; height: 104px; border-radius: 52px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+        background: #FFFEFA; box-shadow: 0 6px 16px rgba(107, 82, 50, .18); }
+  .av.user { background: #2B2F3D; }
+  .av .li { width: 62px; height: 62px; }
+  .ai .li { width: 76px; height: 76px; }
+  .lens .li { width: 100%; height: 100%; }
+  /* 범용 무대: 카드, 묶음 상자, 화살표 (전용 무대가 없는 관계용) */
+  .board { position: relative; width: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
+           gap: 56px 48px; }
+  .board.column { flex-direction: column; flex-wrap: nowrap; gap: 64px; }
+  .board.grid { display: grid; grid-template-columns: repeat(2, auto); justify-content: center; gap: 56px 64px; }
+  .board.ring { width: 860px; height: 860px; display: block; }
+  .board.ring > .bi { position: absolute; }  /* 가운데 맞춤은 gsap xPercent/yPercent로(움직임과 겹치지 않게) */
+  .bi { position: relative; display: flex; flex-direction: column; align-items: center; padding: 24px 34px 22px;
+        border: 4px solid transparent; border-radius: 24px; }
+  .bi.node { padding: 0; border: none; }
+  .bi.node .stamp { right: 10px; top: 0; }
+  .board.ring > svg.track { position: absolute; left: 0; top: 0; width: 860px; height: 860px; overflow: visible; }
+  .arc { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .bi img { width: 120px; height: 120px; }
+  .bi .bl { margin-top: 6px; font-weight: 700; font-size: 44px; white-space: nowrap; }
+  .bi .stamp svg { width: 46px; height: 46px; }
+  .grp { position: relative; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 30px;
+         padding: 70px 36px 36px; border: 5px dashed #B9A88C; border-radius: 34px; background: rgba(255, 254, 250, .45);
+         max-width: 860px; }
+  .grp .gl { position: absolute; top: -30px; left: 40px; font-weight: 800; font-size: 40px; padding: 4px 22px;
+             border-radius: 14px; color: #fff; }
+  .grp .bi { padding: 18px 26px 16px; }
+  .grp .bi img { width: 96px; height: 96px; }
+  .grp .bi .bl { font-size: 38px; }
+  .links { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; z-index: 3; pointer-events: none; overflow: visible; }
+  .lkl { position: absolute; left: 0; top: 0; z-index: 4; font-weight: 700; font-size: 34px; padding: 4px 16px; border-radius: 12px;
+         background: #FFFEFA; color: #6F6656; opacity: 0; white-space: nowrap; }
 """
 
 
@@ -190,10 +290,31 @@ class Scene:
     def id(self, name: str) -> str:
         return f"{self.cid}-{name}"
 
+    def li(self, name: str, color: str = "#2B2F3D", sw: float = 1.9) -> str:
+        """선 아이콘(인라인 SVG). 선 세트에 없는 이름은 옛 PNG 아이콘으로 대체한다."""
+        if name not in LINE:
+            return f'<img src="{self.icon(name)}" alt="" style="width:62%;height:62%;object-fit:contain">'
+        body = LINE[name]
+        for tag in ("<path ", "<circle ", "<rect ", "<ellipse "):
+            body = body.replace(tag, tag + 'pathLength="1" ')
+        return (f'<svg class="li" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="{sw}" '
+                f'stroke-linecap="round" stroke-linejoin="round">{body}</svg>')
+
+    def node(self, icon: str, label: str, color: str, soft: str, extra: str = "", cls: str = "") -> str:
+        """원형 노드: 선 아이콘이 든 원과 아래 이름표."""
+        return (f'<div class="disc" style="--nc:{color};--ns:{soft}">{self.li(icon, color)}{extra}</div>'
+                f'<div class="nl" style="--nc:{color}">{esc(label)}</div>')
+
     # ---- 자주 쓰는 움직임 ----
     def appear(self, sel: str, t: float, y: int = 40):
         self.js.append(f'tl.fromTo("{sel}", {{opacity: 0, y: {y}, scale: .94, filter: "blur(8px)"}}, '
                        f'{{opacity: 1, y: 0, scale: 1, filter: "blur(0px)", duration: .55, ease: "expo.out"}}, {t:.3f});')
+        self.draw(f"{sel} .li *", t + .1)
+
+    def draw(self, sel: str, t: float, dur: float = .75):
+        """선이 펜으로 그리듯 나타난다(pathLength=1인 선). 대상이 없으면 아무것도 하지 않는다."""
+        self.js.append(f'(function(){{ const e = document.querySelectorAll("{sel}"); if (e.length) tl.fromTo(e, '
+                       f'{{strokeDashoffset: 1}}, {{strokeDashoffset: 0, duration: {dur}, ease: "power2.inOut", stagger: .07}}, {t:.3f}); }})();')
 
     def stamp(self, sel: str, t: float):
         self.js.append(f'tl.fromTo("{sel}", {{opacity: 0, scale: 0, rotation: -20}}, '
@@ -204,8 +325,8 @@ class Scene:
         out = []
         for i, m in enumerate(st["messages"]):
             who = m["who"]
-            av = self.icon("robot" if who == "ai" else "person")
-            out.append(f'<div class="msg {who} pop" id="{self.id(f"m{i}")}"><img src="{av}" alt="">'
+            av = self.li("robot" if who == "ai" else "person", "#2B2F3D" if who == "ai" else "#FFFEFA", 2.1)
+            out.append(f'<div class="msg {who} pop" id="{self.id(f"m{i}")}"><div class="av {who}">{av}</div>'
                        f'<div class="bubble{" paper" if who == "ai" else ""}" id="{self.id(f"b{i}")}">{esc(m["text"])}'
                        f'<div class="stamp" id="{self.id(f"s{i}")}"></div></div></div>')
         return f'<div class="chat">{"".join(out)}</div>'
@@ -225,12 +346,12 @@ class Scene:
 
     def stage_blocked(self, st: dict) -> str:
         f, to = st["from"], st["to"]
-        return (f'<div class="card paper pop" id="{self.id("from")}"><img src="{self.icon(f["icon"])}" alt="">'
-                f'<div class="label">{esc(f["label"])}</div></div>'
+        col = STEP[self.step] if self.step in STEP else "#2B2F3D"  # 단계 장이 아니면 중립색(빨강은 틀림 표시에만)
+        soft = STEP_SOFT.get(self.step, "#EFE7D9")
+        return (f'<div class="card plain node pop" id="{self.id("from")}">{self.node(f["icon"], f["label"], col, soft)}</div>'
                 f'<div class="gap pop" id="{self.id("gap")}"><div class="line"></div>'
                 f'<div class="x" id="{self.id("x")}">{CROSS}</div></div>'
-                f'<div class="card paper pop" id="{self.id("to")}"><img src="{self.icon(to["icon"])}" alt="">'
-                f'<div class="label">{esc(to["label"])}</div></div>')
+                f'<div class="card plain node pop" id="{self.id("to")}">{self.node(to["icon"], to["label"], "#2B2F3D", "#EFE7D9")}</div>')
 
     def beat_blocked(self, a: str, args: dict, t: float):
         if a in ("show_from", "show_to"):
@@ -240,7 +361,7 @@ class Scene:
                                f'{{opacity: 1, scaleY: 1, duration: .45, ease: "power3.out"}}, {t + .2:.3f});')
         elif a == "block":
             self.stamp(f'#{self.id("x")}', t)
-            self.js.append(f'tl.to("#{self.id("from")}", {{opacity: .45, duration: .4}}, {t + .1:.3f});')
+            self.js.append(f'tl.to("#{self.id("from")} .disc", {{opacity: .5, duration: .4}}, {t + .1:.3f});')
 
     def stage_steps(self, st: dict) -> str:
         rows = []
@@ -299,7 +420,7 @@ class Scene:
         n, hit = self.p["stage"].get("docs", 6), self.p["stage"].get("hit", 4)
         if not getattr(self, "_lens", False):
             self._lens = True
-            self.root_extra += f'<img class="lens" id="{self.id("lens")}" src="{self.icon("search")}" alt="">'
+            self.root_extra += f'<div class="lens" id="{self.id("lens")}">{self.li("search", STEP[1], 2.2)}</div>'
         if a == "query":
             self.appear(f'#{self.id("q")}', t)
         elif a == "docs":
@@ -334,7 +455,7 @@ class Scene:
                 f'style="opacity:0">{CLIP}</span>{esc(st["piece"])}</div>'
                 '<div style="height:40px"></div>' + self.qcard(st["query"]) +
                 f'<div class="arrow" id="{self.id("arr")}"></div>'
-                f'<div class="ai paper pop" id="{self.id("ai")}"><img src="{self.icon("robot")}" alt="">AI</div>')
+                f'<div class="ai paper pop" id="{self.id("ai")}">{self.li("robot")}AI</div>')
 
     def beat_attach(self, a: str, args: dict, t: float):
         if a == "query":
@@ -352,7 +473,7 @@ class Scene:
         return (self.qcard(st["query"], f'<span class="piece" style="margin-left:14px;font-size:30px;padding:8px 16px;'
                                         f'border-width:2px">{esc(st["piece"])}</span>') +
                 f'<div class="arrow" id="{self.id("arr")}"></div>'
-                f'<div class="ai paper pop" id="{self.id("ai")}"><img src="{self.icon("robot")}" alt="">AI</div>'
+                f'<div class="ai paper pop" id="{self.id("ai")}">{self.li("robot")}AI</div>'
                 f'<div class="arrow" id="{self.id("arr2")}"></div>'
                 f'<div class="answer paper pop" id="{self.id("ans")}">{esc(st["answer"])}'
                 f'<div class="stamp" id="{self.id("ok")}" style="background:#1E9E6A">{CHECK}</div></div>'
@@ -373,12 +494,12 @@ class Scene:
 
     def stage_myth(self, st: dict) -> str:
         w, r = st["wrong"], st["right"]
-        return (f'<div class="card paper pop" id="{self.id("w")}"><img src="{self.icon(w["icon"])}" alt="">'
-                f'<div class="label">{esc(w["label"])}</div><div class="strike" id="{self.id("strike")}"></div></div>'
-                '<div style="height:70px"></div>'
-                f'<div class="card big paper pop" id="{self.id("r")}" style="border:4px solid transparent">'
-                f'<img src="{self.icon(r["icon"])}" alt=""><div class="label">{esc(r["label"])}</div>'
-                f'<div class="stamp" id="{self.id("ok")}" style="background:#1E9E6A">{CHECK}</div></div>')
+        return (f'<div class="card plain node pop" id="{self.id("w")}">{self.node(w["icon"], w["label"], "#8A8173", "#EFE7D9")}'
+                f'<div class="strike" id="{self.id("strike")}"></div></div>'
+                '<div style="height:60px"></div>'
+                f'<div class="card plain node big pop" id="{self.id("r")}">'
+                f'{self.node(r["icon"], r["label"], "#18875A", "#D3F0E2")}'
+                f'<div class="stamp" id="{self.id("ok")}" style="background:#1E9E6A;right:40px;top:0">{CHECK}</div></div>')
 
     def beat_myth(self, a: str, args: dict, t: float):
         if a == "wrong":
@@ -391,7 +512,6 @@ class Scene:
             self.appear(f'#{self.id("r")}', t)
         elif a == "check":
             self.stamp(f'#{self.id("ok")}', t)
-            self.js.append(f'tl.to("#{self.id("r")}", {{borderColor: "#1E9E6A", duration: .3}}, {t:.3f});')
 
     def stage_fill(self, st: dict) -> str:
         """빈칸 채우기: 빈칸 있는 문장 + 후보들(그럴듯할수록 막대가 김). AI가 다음 말을 고르는 방식."""
@@ -558,6 +678,142 @@ class Scene:
             self.js.append(f'tl.fromTo("#{self.id(f"cl{n}")}", {{attr: {{rx: 0, ry: 0}}, opacity: 0}}, '
                            f'{{attr: {{rx: {rx}, ry: {ry}}}, opacity: .9, duration: .6, ease: "expo.out"}}, {t:.3f});')
 
+    # ---- 범용 무대(board): 전용 무대가 없는 관계를 카드·묶음·화살표로 그린다 ----
+    def _bi_color(self, i: int) -> tuple[str, str]:
+        """카드 색: 고리(ring)는 순서대로 단계 색, 나머지는 이 장의 색."""
+        if (self.p["stage"].get("layout") == "ring"):
+            k = i % 3 + 1
+            return STEP[k], STEP_SOFT[k]
+        return self.color, STEP_SOFT.get(self.step, "#FCE3E5")
+
+    def _bi(self, i: int, it: dict) -> str:
+        stamp = f'<div class="stamp" id="{self.id(f"s{i}")}"></div>'
+        if it.get("icon"):  # 아이콘이 있으면 원형 노드, 없으면 이름표 카드
+            c, s = self._bi_color(i)
+            return (f'<div class="bi node{self._pop}" id="{self.id(f"i{i}")}">{self.node(it["icon"], it["label"], c, s)}'
+                    f'{stamp}</div>')
+        return (f'<div class="bi paper{self._pop}" id="{self.id(f"i{i}")}"><div class="bl">{esc(it["label"])}</div>{stamp}</div>')
+
+    def stage_board(self, st: dict) -> str:
+        """layout: row | column | grid | ring(고리: 반복). groups는 점선 상자로 카드를 묶는다(포함·구성).
+        links는 카드 사이 화살표(흐름·전달·반복). 카드 위치가 정해진 뒤 화살표를 그린다."""
+        items, groups = st["items"], st.get("groups") or []
+        acts = {b["action"] for b in self.spec.get("beats", [])}
+        self._pop = " pop" if acts & {"show", "show_all"} else ""
+        self._gpop = " pop" if acts & {"show", "show_all", "group"} else ""
+        self._ix = {it["id"]: i for i, it in enumerate(items)}
+        lay = st.get("layout", "row")
+        in_group = {iid: g for g, grp in enumerate(groups) for iid in grp["ids"]}
+        parts = []
+        if lay == "ring":  # 고리 위에 노드를 고르게 놓고(12시 방향부터 시계 방향), 화살표는 원을 따라 그린다
+            import math
+            n, r, c0 = len(items), 300, 430
+            self.js.append(f'gsap.set("#{self.id("board")} > .bi", {{xPercent: -50, yPercent: -50}});')
+            ang = {it["id"]: -90 + 360 * i / n for i, it in enumerate(items)}
+            gap = 30 if n <= 3 else 24
+
+            def pt(deg):
+                return c0 + r * math.cos(math.radians(deg)), c0 + r * math.sin(math.radians(deg))
+            svg = [f'<circle cx="{c0}" cy="{c0}" r="{r}" fill="none" stroke="#E9DFCC" stroke-width="24"/>']
+            for k, l in enumerate(st.get("links") or []):
+                a0, a1 = ang[l["from"]] + gap, ang[l["to"]] - gap
+                while a1 <= a0:
+                    a1 += 360
+                (x0, y0), (x1, y1) = pt(a0), pt(a1)
+                col = self._bi_color(self._ix[l["from"]])[0]
+                svg.append(f'<marker id="{self.id(f"am{k}")}" viewBox="0 0 12 12" refX="7" refY="6" markerWidth="4" markerHeight="4" '
+                           f'orient="auto"><path d="M1 1.5L10 6L1 10.5z" fill="{col}"/></marker>'
+                           f'<path class="arc" id="{self.id(f"arc{k}")}" pathLength="1" d="M{x0:.1f} {y0:.1f} A{r} {r} 0 '
+                           f'{1 if a1 - a0 > 180 else 0} 1 {x1:.1f} {y1:.1f}" fill="none" stroke="{col}" stroke-width="13" '
+                           f'stroke-linecap="round"/>')
+                if l.get("label"):
+                    mx, my = pt((a0 + a1) / 2)
+                    lx, ly = c0 + (mx - c0) * 1.22, c0 + (my - c0) * 1.22
+                    svg.append(f'<text id="{self.id(f"at{k}")}" x="{lx:.0f}" y="{ly:.0f}" text-anchor="middle" dominant-baseline="middle" '
+                               f'font-family="Pretendard" font-weight="800" font-size="40" fill="{col}" opacity="0">{esc(l["label"])}</text>')
+            parts.append(f'<svg class="track" viewBox="0 0 860 860">{"".join(svg)}</svg>')
+            for i, it in enumerate(items):
+                x, y = pt(ang[it["id"]])
+                parts.append(self._bi(i, it).replace('class="bi ', f'style="left:{x:.0f}px;top:{y:.0f}px" class="bi ', 1))
+        else:
+            done = set()
+            for i, it in enumerate(items):
+                g = in_group.get(it["id"])
+                if g is None:
+                    parts.append(self._bi(i, it))
+                elif g not in done:
+                    done.add(g)
+                    grp = groups[g]
+                    inner = "".join(self._bi(self._ix[x], items[self._ix[x]]) for x in grp["ids"])
+                    parts.append(f'<div class="grp{self._gpop}" id="{self.id(f"g{g}")}"><div class="gl" '
+                                 f'style="background:{self.color}">{esc(grp["label"])}</div>{inner}</div>')
+        links = st.get("links") or []
+        if links and lay != "ring":
+            self.root_extra += (f'<svg class="links" viewBox="0 0 {W} {H}"><defs><marker id="{self.id("ah")}" viewBox="0 0 10 10" '
+                                f'refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">'
+                                f'<path d="M0 0L10 5L0 10z" fill="{self.color}"/></marker></defs>'
+                                + "".join(f'<line id="{self.id(f"ln{k}")}" stroke="{self.color}" stroke-width="9" '
+                                          f'stroke-linecap="round" opacity="0"/>' for k in range(len(links))) + "</svg>"
+                                + "".join(f'<div class="lkl" id="{self.id(f"lk{k}")}">{esc(l["label"])}</div>'
+                                          for k, l in enumerate(links) if l.get("label")))
+            # 카드 테두리에서 테두리로 잇는 좌표를 레이아웃이 끝난 뒤 계산한다
+            pairs = [[self.id(f"i{self._ix[l['from']]}"), self.id(f"i{self._ix[l['to']]}")] for l in links]
+            self.js.append(f'const LK_{self.cid} = {json.dumps(pairs)}.map(([a, b]) => edgeLine(a, b));')
+        return f'<div class="board {lay}" id="{self.id("board")}">{"".join(parts)}</div>'
+
+    def beat_board(self, a: str, args: dict, t: float):
+        st = self.p["stage"]
+        items, groups, links = st["items"], st.get("groups") or [], st.get("links") or []
+        shown_g = self.__dict__.setdefault("_shown_g", set())
+        in_group = {iid: g for g, grp in enumerate(groups) for iid in grp["ids"]}
+
+        def show_group(g, at):
+            if g not in shown_g:
+                shown_g.add(g)
+                self.appear(f'#{self.id(f"g{g}")}', at)
+
+        if a == "show":
+            i = self._ix[args["id"]]
+            if (g := in_group.get(args["id"])) is not None:
+                show_group(g, t)
+            self.appear(f'#{self.id(f"i{i}")}', t + (.1 if in_group.get(args["id"]) is not None else 0))
+        elif a == "show_all":
+            for g in range(len(groups)):
+                show_group(g, t)
+            for k in range(len(items)):
+                self.appear(f'#{self.id(f"i{k}")}', t + .1 + k * .12)
+        elif a == "group":
+            show_group(args.get("index", 0), t)
+        elif a == "link" and st.get("layout") == "ring":  # 원을 따라 화살표가 그려지고, 끝에 화살촉
+            k = args.get("index", 0)
+            arc = f'#{self.id(f"arc{k}")}'
+            self.js.append(f'tl.to("{arc}", {{strokeDashoffset: 0, duration: .6, ease: "power2.inOut"}}, {t:.3f});')
+            self.js.append(f'tl.set("{arc}", {{attr: {{"marker-end": "url(#{self.id(f"am{k}")})"}}}}, {t + .55:.3f});')
+            if links[k].get("label"):
+                self.js.append(f'tl.to("#{self.id(f"at{k}")}", {{opacity: 1, duration: .3}}, {t + .4:.3f});')
+        elif a == "link":
+            k = args.get("index", 0)
+            ln, lk = f'#{self.id(f"ln{k}")}', f"LK_{self.cid}[{k}]"
+            self.js.append(f'tl.set("{ln}", {{attr: {{x1: {lk}.x1, y1: {lk}.y1, x2: {lk}.x1, y2: {lk}.y1, '
+                           f'"marker-end": "url(#{self.id("ah")})"}}, opacity: 1}}, {t:.3f});')
+            self.js.append(f'tl.to("{ln}", {{attr: {{x2: {lk}.x2, y2: {lk}.y2}}, duration: .5, ease: "power3.out"}}, {t:.3f});')
+            if links[k].get("label"):
+                lid = self.id(f"lk{k}")
+                self.js.append(f'tl.set("#{lid}", {{x: ({lk}.x1 + {lk}.x2) / 2 - document.getElementById("{lid}").offsetWidth / 2, '
+                               f'y: ({lk}.y1 + {lk}.y2) / 2 - 60}}, 0);')
+                self.js.append(f'tl.fromTo("#{lid}", {{opacity: 0}}, {{opacity: 1, duration: .3}}, {t + .35:.3f});')
+        elif a == "highlight":
+            i = self._ix[args["id"]]
+            self.js.append(f'tl.to("#{self.id(f"i{i}")}", {{borderColor: "{self.color}", scale: 1.08, duration: .3}}, {t:.3f});')
+        elif a in ("cross", "check"):
+            i = self._ix[args["id"]]
+            ok = a == "check"
+            self.js.append(f'document.getElementById("{self.id(f"s{i}")}").innerHTML = {json.dumps(CHECK if ok else CROSS)};')
+            self.js.append(f'tl.set("#{self.id(f"s{i}")}", {{backgroundColor: "{"#1E9E6A" if ok else "#E2505A"}"}}, 0);')
+            self.stamp(f'#{self.id(f"s{i}")}', t)
+            if not ok:
+                self.js.append(f'tl.to("#{self.id(f"i{i}")}", {{opacity: .5, duration: .3}}, {t + .1:.3f});')
+
     # ---- 핵심어: 무대 가운데에 크게 떴다가 무대 위쪽 작은 칩으로 남는다 ----
     def keyword(self, text: str, t: float, n: int) -> str:
         kid = self.id(f"kw{n}")
@@ -595,6 +851,16 @@ class Scene:
       const r = document.getElementById(id).getBoundingClientRect();
       const o = document.querySelector('[data-composition-id="{self.cid}"]').getBoundingClientRect();
       return {{ x: r.left - o.left + r.width / 2, y: r.top - o.top + r.height / 2 }};
+    }}
+    function edgeLine(a, b) {{  // 두 카드의 테두리에서 테두리로 잇는 선분(가운데끼리 잇되 카드 안쪽은 뺀다)
+      const o = document.querySelector('[data-composition-id="{self.cid}"]').getBoundingClientRect();
+      const ra = document.getElementById(a).getBoundingClientRect(), rb = document.getElementById(b).getBoundingClientRect();
+      const ca = {{ x: ra.left - o.left + ra.width / 2, y: ra.top - o.top + ra.height / 2 }};
+      const cb = {{ x: rb.left - o.left + rb.width / 2, y: rb.top - o.top + rb.height / 2 }};
+      const dx = cb.x - ca.x, dy = cb.y - ca.y;
+      const cut = (r) => Math.min(Math.abs((r.width / 2 + 18) / (dx || 1e-6)), Math.abs((r.height / 2 + 18) / (dy || 1e-6)));
+      const ta = cut(ra), tb = cut(rb);
+      return {{ x1: ca.x + dx * ta, y1: ca.y + dy * ta, x2: cb.x - dx * tb, y2: cb.y - dy * tb }};
     }}
     // 장에는 제목, 꼬리표, 진행 표시를 두지 않는다. 화면은 무대 하나
     {chr(10).join("    " + s for s in self.js).strip()}

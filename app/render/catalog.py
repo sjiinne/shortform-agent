@@ -42,10 +42,14 @@ CATALOG: dict[str, dict] = {
                      "map{points:[{label: 7자 이내, x: -1~1, y: -1~1(위가 +)}] 2~6개, query: 선택 {label: 8자 이내, x, y}, "
                      "coords: 선택 bool(점마다 숫자 좌표 [x, y, …]를 함께 표시)} "
                      "(뜻 지도: 글마다 뜻에 따라 좌표가 정해지고, 뜻이 비슷한 글끼리 가까이 놓인다. 질문 점에서 가까운 글을 찾는다. "
-                     "뜻이 비슷한 글은 가깝게, 다른 글은 멀게 둔다)",
+                     "뜻이 비슷한 글은 가깝게, 다른 글은 멀게 둔다) | "
+                     "board{layout: row|column|grid|ring, items:[{id, label: 8자 이내, icon: 선택}] 1~6개, "
+                     "groups: 선택 [{label: 8자 이내, ids:[item id]}] 2개까지, links: 선택 [{from, to, label: 6자 이내 선택}] 6개까지} "
+                     "(범용 무대: 카드, 점선 묶음 상자, 화살표. 전용 무대가 없는 관계에만 쓴다. "
+                     "포함·구성은 groups, 흐름·전달은 links, 반복은 layout ring + 고리처럼 이어지는 links, 비교는 row 두 카드)",
         },
         "actions": {
-            "show": {"index": "chat: 몇 번째 말풍선"}, "wrong": {"index": "chat: 틀린 말풍선에 ✕"},
+            "wrong": {"index": "chat: 틀린 말풍선에 ✕"},
             "right": {"index": "chat: 맞는 말풍선에 ✓"},
             "show_from": {}, "show_to": {}, "block": {"_": "blocked"},
             "slots": {"_": "steps: 빈 자리를 먼저 깔기"}, "step": {"index": "steps: 몇 번째 단계"},
@@ -54,16 +58,19 @@ CATALOG: dict[str, dict] = {
             "scan": {"_": "search: 돋보기가 훑고 맞는 조각 표시"}, "piece": {"_": "attach: 조각 등장"},
             "attach": {"_": "attach: 조각을 질문에 붙임"}, "send": {"_": "attach: AI에게 건넴"},
             "answer": {"_": "answer: 답변 카드"}, "source": {"_": "answer: 출처"},
-            "cross": {"_": "myth: 틀린 쪽에 줄"}, "check": {"_": "myth: 맞는 쪽 ✓"},
+            "cross": {"_": "myth: 틀린 쪽에 줄", "id": "board: 그 카드에 ✕"}, "check": {"_": "myth: 맞는 쪽 ✓", "id": "board: 그 카드에 ✓"},
             "sentence": {"_": "fill: 빈칸 있는 문장"}, "options": {"_": "fill: 후보들(그럴듯할수록 막대가 김)"},
             "pick": {"index": "fill: 빈칸에 채울 후보 번호"},
             "split": {"_": "split: 문장에서 조각들이 떨어져 나옴"}, "build": {"_": "split: 조각이 하나씩 이어 붙음(답을 쓸 때)"},
-            "count": {"_": "split: 조각 개수 표시(비교면 위 줄 개수 강조)"}, "alt": {"_": "split: 비교 문장(아래 줄)을 쪼갬"}, "highlight": {"index": "split: 조각 하나 강조"},
+            "count": {"_": "split: 조각 개수 표시(비교면 위 줄 개수 강조)"}, "alt": {"_": "split: 비교 문장(아래 줄)을 쪼갬"}, "highlight": {"index": "split: 조각 하나 강조", "id": "board: 카드 하나 강조"},
             "map": {"_": "map: 빈 지도(좌표 격자) 등장. 쓰지 않으면 지도가 처음부터 보인다"},
             "place": {"index": "map: 글 하나가 자기 좌표에 꽂힘"}, "places": {"_": "map: 모든 글이 차례로 꽂힘"},
             "near": {"index": "map: query 이후, 질문에서 그 글까지 실선, 가까운 글 강조"},
             "far": {"index": "map: query 이후, 질문에서 그 글까지 점선, 먼 글은 흐려짐"},
             "cluster": {"indices": "map: 뜻이 비슷한 글 번호들(2개 이상)을 감싸는 동네가 번짐"},
+            "show": {"index": "chat: 몇 번째 말풍선", "id": "board: 카드 하나 등장(묶음 안 카드면 묶음 상자도 함께)"},
+            "show_all": {"_": "board: 카드 전부 차례로 등장"}, "group": {"index": "board: 묶음 상자 등장"},
+            "link": {"index": "board: links의 몇 번째 화살표가 뻗음(두 카드를 먼저 보여 준 뒤)"},
             "keyword": {"text": "모든 무대: 핵심어(6자 이내)를 무대 가운데 크게 띄웠다가 무대 위쪽 작은 칩으로 남긴다. "
                                 "개념 이름처럼 꼭 기억할 말을 처음 말하는 순간에만, 영상에서 1~2번"},
         },
@@ -188,7 +195,10 @@ CHAPTER_KINDS = {
     "fill": {"sentence", "options", "pick"},
     "split": {"sentence", "split", "build", "count", "highlight", "alt"},
     "map": {"map", "place", "places", "query", "near", "far", "cluster"},
+    "board": {"show", "show_all", "group", "link", "highlight", "cross", "check"},
 }
+# 전용 장 무대가 없는 관계를 그리는 범용 무대. 쓰일 때마다 기록해 다음에 만들 전용 무대를 정한다
+FALLBACK_LAYOUT = "Chapter:board"
 
 # ---------- 의미 관계 → 구도 ----------
 # 연출은 "어떤 템플릿을 쓸까"가 아니라 "요소들이 어떤 관계인가"에서 출발한다.
@@ -202,17 +212,17 @@ RELATIONS: dict[str, dict] = {
     "sequence": {"desc": "흐름·순서: 세 단계 이상이 차례로 이어진다", "example": "나눠 넣고 → 꺼내 건네고 → 답한다",
                  "layouts": ["FlowDiagram", "IconStage:pipeline", "Chapter:steps", "Chapter:split"]},
     "change": {"desc": "변화: 같은 대상이 전에서 후로 바뀐다", "example": "닫힌 책이 펼친 책이 된다",
-               "layouts": ["IconStage:before_after"]},
+               "layouts": ["IconStage:before_after", "Chapter:board"]},
     "correction": {"desc": "정정: A가 아니라 B다 (오해 바로잡기)", "example": "외우는 게 아니라 찾아 읽는다",
                    "layouts": ["IconStage:before_after", "Chapter:myth"], "planned": "contrast"},
     "compare": {"desc": "비교: 두 대상을 같은 기준 여러 개로 나란히 견준다", "example": "오픈북은 내가, RAG는 검색기가 찾는다",
-                "layouts": ["Compare"]},
+                "layouts": ["Compare", "Chapter:board"]},
     "composition": {"desc": "중심과 구성: 하나의 중심이 여러 요소를 거느리거나 쓴다", "example": "에이전트가 검색·계산·메일 도구를 쓴다",
-                    "layouts": ["IconStage:hub"]},
+                    "layouts": ["IconStage:hub", "Chapter:board"]},
     "cycle": {"desc": "반복: 단계들이 고리처럼 다시 처음으로 돌아간다", "example": "생각 → 행동 → 확인 → 다시 생각",
-              "layouts": ["FlowDiagram"], "planned": "cycle"},
+              "layouts": ["FlowDiagram", "Chapter:board"], "planned": "cycle"},
     "containment": {"desc": "포함: A 안에 B들이 들어간다, 담을 수 있는 양이 정해져 있다", "example": "컨텍스트 창 안에 토큰이 들어간다",
-                    "layouts": ["IconStage:focus"], "planned": "container"},
+                    "layouts": ["IconStage:focus", "Chapter:board"], "planned": "container"},
     "quantity": {"desc": "양·한계: 많고 적음, 줄어듦, 0이 되지 않음", "example": "실수가 줄지만 사라지진 않는다",
                  "layouts": ["IconStage:focus", "Chapter:split"], "planned": "gauge"},
     "decomposition": {"desc": "분해: 하나가 작은 조각들로 쪼개진다", "example": "문장이 토큰으로 쪼개진다",
@@ -226,7 +236,7 @@ RELATIONS: dict[str, dict] = {
     "summary": {"desc": "정리: 핵심 한두 문장으로 마무리", "example": "결국 찾은 근거로 답하는 것",
                 "layouts": ["TitleCard", "Chapter:steps"]},
     "state": {"desc": "자료구조의 상태 변화 (스택 등)", "example": "A를 넣고 B를 넣고 B를 꺼낸다",
-              "layouts": ["StackViz"]},
+              "layouts": ["StackViz", "Chapter:board"]},
 }
 
 
@@ -478,6 +488,35 @@ def _check_params(t: str, p: dict, err) -> None:
                 for v in ok[i + 1:]:
                     if abs(u["x"] - v["x"]) < 0.55 and abs(u["y"] - v["y"]) < 0.3:
                         err(f"map: '{u.get('label')}'와 '{v.get('label')}'가 너무 가까워 이름표가 겹칩니다(x 0.55, y 0.3 이상 떨어뜨리기)")
+        elif kind == "board":
+            items, groups, links = st.get("items") or [], st.get("groups") or [], st.get("links") or []
+            ids = [x.get("id") for x in items]
+            if st.get("layout", "row") not in ("row", "column", "grid", "ring"):
+                err("board: layout은 row, column, grid, ring 중 하나")
+            if not 1 <= len(items) <= 6 or len(set(ids)) != len(ids) or not all(ids):
+                err("board: items 1~6개, id는 비어 있지 않고 서로 달라야 합니다")
+            for x in items:
+                if not x.get("label") or _width(x["label"]) > 8:
+                    err(f"board: item '{x.get('id')}'의 label은 1~8자")
+                if x.get("icon"):
+                    check_icon(x["icon"], f"board item '{x.get('id')}'")
+            if st.get("layout") == "ring" and (groups or not 3 <= len(items) <= 6):
+                err("board: ring은 카드 3~6개, groups 없이")
+            if len(groups) > 2:
+                err("board: groups는 2개까지")
+            grouped = [i for g in groups for i in g.get("ids") or []]
+            if len(grouped) != len(set(grouped)) or not set(grouped) <= set(ids):
+                err("board: groups의 ids는 items의 id이고, 카드 하나는 묶음 하나에만")
+            for g in groups:
+                if not g.get("label") or _width(g["label"]) > 8 or not g.get("ids"):
+                    err("board: group은 label 1~8자와 ids 1개 이상")
+            if len(links) > 6:
+                err("board: links는 6개까지")
+            for l in links:
+                if l.get("from") not in ids or l.get("to") not in ids or l.get("from") == l.get("to"):
+                    err(f"board: link {l.get('from')}→{l.get('to')}의 from, to는 서로 다른 item id")
+                if l.get("label") and _width(l["label"]) > 6:
+                    err("board: link label은 6자 이내")
         elif kind == "fill":
             if not st.get("sentence") or "___" not in st["sentence"] or _width(st["sentence"]) > 14:
                 err("fill: sentence는 빈칸(___)이 있는 14자 이내 문장")
@@ -540,6 +579,28 @@ def _check_beat(t: str, p: dict, b, state: dict, err) -> None:
                 and kind in ("chat", "steps", "fill", "split", "map") \
                 and not (isinstance(args.get("index"), int) and 0 <= args["index"] < n):
             err(f"{a}: index는 0~{n - 1}")
+        if kind == "board":
+            st = p.get("stage") or {}
+            ids = {x.get("id") for x in st.get("items") or []}
+            shown = state.setdefault("shown", set())
+            if a in ("show", "highlight", "cross", "check"):
+                if args.get("id") not in ids:
+                    err(f"board: {a}의 id '{args.get('id')}'가 items에 없습니다")
+                elif a == "show":
+                    shown.add(args["id"])
+                elif args["id"] not in shown and not state.get("all"):
+                    err(f"board: {a} 전에 '{args['id']}' 카드를 show 하세요")
+            if a == "show_all":
+                state["all"] = True
+            if a == "group" and not (isinstance(args.get("index"), int) and 0 <= args["index"] < len(st.get("groups") or [])):
+                err("board: group index가 groups 범위를 벗어났습니다")
+            if a == "link":
+                links = st.get("links") or []
+                k = args.get("index")
+                if not (isinstance(k, int) and 0 <= k < len(links)):
+                    err("board: link index가 links 범위를 벗어났습니다")
+                elif not state.get("all") and not {links[k].get("from"), links[k].get("to")} <= shown:
+                    err(f"board: link {k} 전에 두 카드를 show 하세요")
         if kind == "map":
             st = p.get("stage") or {}
             if a == "query":
