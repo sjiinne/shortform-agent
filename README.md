@@ -49,6 +49,25 @@ uv run python -m app.cli make --source samples/stack_lecture.pdf --concept 스�
 멈춘 작업은 `uv run python -m app.cli resume <job_id>`로 이어서 실행한다.
 결과물은 `jobs/<job_id>/final.mp4`, 중간 산출물은 같은 폴더의 `*.json`.
 
+## 웹 UI (다른 컴퓨터에서 채팅으로 요청)
+
+이 컴퓨터에서 서버를 띄우고, 같은 Tailscale 계정에 로그인한 다른 컴퓨터(윈도우 노트북 등)의 브라우저에서 접속한다.
+채팅으로 "임베딩 영상 만들어 줘"라고 하면 이 컴퓨터에서 파이프라인이 돌고, 승인 단계(개요, 대본, 콘티, 장면 검토)마다
+대화에 카드가 뜬다. 카드의 버튼으로 승인·수정 요청을 하거나 채팅으로 말해도 된다(채팅은 Haiku가 행동으로 바꾼다).
+참고자료 PDF/PPTX를 첨부하면 근거로 쓰고, 없으면 개념 지식과 웹 보충 조사(허용 도메인)로 조사한다.
+
+```bash
+cd web && npm install && npm run build && cd ..        # 화면 빌드 (처음, 그리고 web/src를 고친 뒤)
+uv run python -m app.web.server                         # Tailscale 주소:8420에서 열림 (config.yaml의 web)
+uv run python -m app.web.server --stub                  # LLM 없이 고정 결과로 화면 시험
+```
+
+- 비밀번호: `.env`의 `WEB_PASSWORD`. 없으면 처음 실행할 때 `jobs/.web_password`에 만들어 둔다.
+- 방화벽(ufw)이 켜져 있으면 Tailscale 쪽만 연다: `sudo ufw allow in on tailscale0 to any port 8420`
+- 작업은 한 번에 하나씩 돈다(나머지는 대기열). 서버를 껐다 켜도 승인 대기 작업은 그대로 남고, 멈춘 작업은 "이어서 실행"으로 다시 돌린다.
+- 대화·메시지·작업 로그는 `jobs/jobs.sqlite3`에 함께 저장된다. 터미널에서 만든 작업도 작업 기록에 보인다.
+- 화면 개발: `uv run python -m app.web.server --stub --host 127.0.0.1 --port 8421` + `cd web && npm run dev`(5173, /api는 8421로 프록시).
+
 ## 구조
 
 ```

@@ -22,6 +22,7 @@ from app.orchestrator import Pipeline  # noqa: E402
 
 calls: list[str] = []
 outliner_inputs: list[str] = []
+fix_calls: list[list[int]] = []
 
 
 def fake_call(self, job, role, model, messages, out_cls, use_schema):
@@ -43,6 +44,14 @@ def fake_call(self, job, role, model, messages, out_cls, use_schema):
             for s in plan["outline"]:
                 s["fact_ids"] = [f for f in s["fact_ids"] if f != "F2"]
         return json.dumps(plan, ensure_ascii=False)
+    if role == "scriptwriter" and "고칠 장 scene_id: [" in messages[1]["content"]:  # 길이 맞추기: 고른 장만 짧게
+        ids = [int(x) for x in messages[1]["content"].split("고칠 장 scene_id: [")[1].split("]")[0].split(",")]
+        import re
+        orig = {s.scene_id: s.narration for s in stub_data.STACK_SCRIPT.scenes}
+        want = {int(m.group(1)): int(m.group(3)) for m in re.finditer(r"- (\d+)번 \(지금 \d+자\) → (\d+)~(\d+)자", messages[1]["content"])}
+        fix_calls.append(ids)
+        return json.dumps({"scenes": [{"scene_id": i, "narration": orig[i][:want[i] - 3].rstrip(" ,") + "예요."} for i in ids]},
+                          ensure_ascii=False)
     if role == "scriptwriter":
         return "```json\n" + stub_data.STACK_SCRIPT.model_dump_json() + "\n```"  # 코드블록도 처리되는지
     if role == "reviewer":
@@ -111,11 +120,14 @@ def main() -> None:
     assert calls.count("director") == 0, "콘티가 있는데 Director가 호출됐습니다"
     assert calls.count("critic") == 6
     # 콘티: 첫 응답 검증 실패로 재요청(2) + Critic 불합격 장면만 다시 짜기(1)
+    assert fix_calls, "길이 맞추기(고른 장만 다시 쓰기) 경로가 일어나지 않았습니다"
+    print("길이 맞추기 호출:", fix_calls)
     assert calls.count("storyboarder") == 3, "콘티 재요청/장면 수정 경로가 일어나지 않았습니다"
     assert calls.index("storyboarder") > calls.index("reviewer"), "콘티는 대본 확정 뒤에 와야 합니다"
     assert (ROOT / "jobs" / job_id / "storyboard.json").exists(), "콘티가 저장되지 않았습니다"
     # 편집장: 첫 검토 불합격 → 작가 재작성 → 재검토 통과
-    assert calls.count("reviewer") == 2 and calls.count("scriptwriter") == 2, "편집장 루프가 일어나지 않았습니다"
+    # 대본 작가 호출 = 전체 쓰기 2번(첫 대본, 편집장 반려 후 재작성) + 길이 맞추기(고른 장만)
+    assert calls.count("reviewer") == 2 and calls.count("scriptwriter") - len(fix_calls) == 2, "편집장 루프가 일어나지 않았습니다"
     assert "factchecker" not in calls, "팩트체크는 편집장 검토에 합쳐졌습니다"
     fc = json.loads(next((ROOT / "jobs").glob(f"{job_id}/factcheck.json")).read_text(encoding="utf-8"))
     assert fc["issues"] and fc["issues"][0]["grounding"] == "model_knowledge", "편집장의 사실 지적이 승인 화면에 안 넘어갔습니다"

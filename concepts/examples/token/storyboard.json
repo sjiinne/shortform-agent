@@ -54,7 +54,6 @@
       "layout": "Chapter:split",
       "focus": "쪼개지는 조각",
       "params": {
-        "step": 1,
         "stage": {
           "sentence": "오늘 날씨 어때?",
           "tokens": [
@@ -97,68 +96,6 @@
     {
       "scene_id": 3,
       "relation": {
-        "type": "intro",
-        "statement": "토큰으로 하는 세 가지: 쪼개 읽고, 이어 쓰고, 개수로 세고",
-        "elements": [
-          "쪼개서",
-          "이어서",
-          "개수로"
-        ]
-      },
-      "layout": "Chapter:steps",
-      "focus": "세 마디",
-      "params": {
-        "stage": {
-          "steps": [
-            "쪼개 읽고",
-            "이어 쓰고",
-            "개수로 세고"
-          ]
-        }
-      },
-      "on_screen": [
-        "쪼개서",
-        "이어서",
-        "개수로"
-      ],
-      "build": [
-        {
-          "at_word": "세",
-          "what": "빈 자리 세 줄",
-          "action": "slots",
-          "args": {}
-        },
-        {
-          "at_word": "쪼개서",
-          "what": "①",
-          "action": "step",
-          "args": {
-            "index": 0
-          }
-        },
-        {
-          "at_word": "이어서",
-          "what": "②",
-          "action": "step",
-          "args": {
-            "index": 1
-          }
-        },
-        {
-          "at_word": "개수로",
-          "what": "③",
-          "action": "step",
-          "args": {
-            "index": 2
-          }
-        }
-      ],
-      "carry": "",
-      "rewrite": null
-    },
-    {
-      "scene_id": 4,
-      "relation": {
         "type": "decomposition",
         "statement": "자주 붙는 글자끼리 묶여 한 단어가 여러 조각이 되기도 한다",
         "elements": [
@@ -169,7 +106,6 @@
       "layout": "Chapter:split",
       "focus": "한 단어 'ChatGPT'가 두 조각이 됨",
       "params": {
-        "step": 1,
         "stage": {
           "sentence": "ChatGPT",
           "tokens": [
@@ -206,7 +142,7 @@
       "rewrite": null
     },
     {
-      "scene_id": 5,
+      "scene_id": 4,
       "relation": {
         "type": "sequence",
         "statement": "답은 토큰을 하나씩 골라 이어 붙여 만든다",
@@ -218,7 +154,6 @@
       "layout": "Chapter:split",
       "focus": "하나씩 붙는 조각",
       "params": {
-        "step": 2,
         "stage": {
           "tokens": [
             "맑고",
@@ -251,7 +186,7 @@
       "rewrite": null
     },
     {
-      "scene_id": 6,
+      "scene_id": 5,
       "relation": {
         "type": "quantity",
         "statement": "AI를 쓴 만큼 내는 요금과 한 번에 읽을 수 있는 글의 양이 토큰 개수로 정해진다",
@@ -263,7 +198,6 @@
       "layout": "Chapter:split",
       "focus": "토큰 개수",
       "params": {
-        "step": 3,
         "stage": {
           "sentence": "오늘 날씨 어때?",
           "tokens": [
@@ -303,7 +237,7 @@
       "rewrite": null
     },
     {
-      "scene_id": 7,
+      "scene_id": 6,
       "relation": {
         "type": "quantity",
         "statement": "같은 뜻이어도 한국어는 영어보다 토큰이 많아지기 쉽다",
@@ -369,65 +303,53 @@
       "rewrite": null
     },
     {
-      "scene_id": 8,
+      "scene_id": 7,
       "relation": {
-        "type": "summary",
-        "statement": "AI는 글을 쪼개 읽고, 이어 쓰고, 개수로 센다",
+        "type": "decomposition",
+        "statement": "처음 질문도 토큰 몇 개로 나뉘어 읽혔다",
         "elements": [
-          "쪼개서",
-          "개수로"
+          "조각으로",
+          "토큰"
         ]
       },
-      "layout": "Chapter:steps",
-      "focus": "세 마디",
+      "layout": "Chapter:split",
+      "focus": "다시 나뉘는 처음 질문",
       "params": {
         "stage": {
-          "steps": [
-            "쪼개 읽고",
-            "이어 쓰고",
-            "개수로 세고"
-          ],
-          "arrows": true
+          "sentence": "오늘 날씨 어때?",
+          "tokens": [
+            "오늘",
+            " 날씨",
+            " 어때",
+            "?"
+          ]
         }
       },
       "on_screen": [
-        "쪼개서",
-        "이어서",
-        "개수로"
+        "조각으로",
+        "토큰"
       ],
       "build": [
         {
-          "at_word": "쪼개서",
-          "what": "①",
-          "action": "step",
-          "args": {
-            "index": 0
-          }
+          "at_word": "정리하면",
+          "what": "처음 질문 문장",
+          "action": "sentence",
+          "args": {}
         },
         {
-          "at_word": "이어서",
-          "what": "②",
-          "action": "step",
-          "args": {
-            "index": 1
-          }
+          "at_word": "조각으로",
+          "what": "질문이 조각으로 쪼개짐",
+          "action": "split",
+          "args": {}
         },
         {
-          "at_word": "개수로",
-          "what": "③",
-          "action": "step",
-          "args": {
-            "index": 2
-          }
-        },
-        {
-          "at_word": "거죠.",
-          "what": "세 줄을 한 번 짚음",
-          "action": "all",
+          "at_word": "몇",
+          "what": "'토큰 4개' 표시",
+          "action": "count",
           "args": {}
         }
       ],
-      "carry": "",
+      "carry": "1·2·5장과 같은 문장으로 처음 질문을 회수",
       "rewrite": null
     }
   ]

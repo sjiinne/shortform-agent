@@ -64,30 +64,42 @@
     {
       "scene_id": 2,
       "relation": {
-        "type": "intro",
-        "statement": "환각은 모르는 걸, 그럴듯하게, 자신 있게 말하는 것",
+        "type": "dialogue",
+        "statement": "AI가 모르는 가게를 아는 것처럼 지어냈다",
         "elements": [
           "환각이라고",
-          "모르는"
+          "AI가"
         ]
       },
-      "layout": "Chapter:steps",
-      "focus": "세 마디",
+      "layout": "Chapter:chat",
+      "focus": "AI의 지어낸 답",
       "params": {
         "stage": {
-          "steps": [
-            "모르는 걸",
-            "그럴듯하게",
-            "자신 있게"
+          "messages": [
+            {
+              "who": "user",
+              "text": "우리 동네 맛집 알려줘"
+            },
+            {
+              "who": "ai",
+              "text": "솔밭식당! 역 앞 3번 출구예요"
+            }
           ]
         }
       },
       "on_screen": [
-        "모르는",
-        "그럴듯하게,",
-        "자신"
+        "환각이라고",
+        "AI가"
       ],
       "build": [
+        {
+          "at_word": "이런",
+          "what": "앞 장의 질문과 답 말풍선",
+          "action": "show",
+          "args": {
+            "index": 0
+          }
+        },
         {
           "at_word": "환각이라고",
           "what": "핵심어 '환각'이 무대 가운데 크게 떴다가 위쪽 칩으로",
@@ -97,37 +109,23 @@
           }
         },
         {
-          "at_word": "해요.",
-          "what": "빈 자리 세 줄이 깔림",
-          "action": "slots",
-          "args": {}
-        },
-        {
-          "at_word": "걸,",
-          "what": "① 모르는 걸",
-          "action": "step",
-          "args": {
-            "index": 0
-          }
-        },
-        {
-          "at_word": "그럴듯하게,",
-          "what": "② 그럴듯하게",
-          "action": "step",
+          "at_word": "AI가",
+          "what": "AI 답 말풍선",
+          "action": "show",
           "args": {
             "index": 1
           }
         },
         {
-          "at_word": "자신",
-          "what": "③ 자신 있게",
-          "action": "step",
+          "at_word": "그럴듯하게",
+          "what": "AI 답에 빨간 X",
+          "action": "wrong",
           "args": {
-            "index": 2
+            "index": 1
           }
         }
       ],
-      "carry": "세 마디의 색(파랑·노랑·초록)이 ①②③ 장의 색이 됨",
+      "carry": "1장의 대화를 그대로 이어 받음",
       "rewrite": null
     },
     {
@@ -143,7 +141,6 @@
       "layout": "Chapter:blocked",
       "focus": "막힌 연결선",
       "params": {
-        "step": 1,
         "stage": {
           "from": {
             "icon": "map",
@@ -195,7 +192,6 @@
       "layout": "Chapter:fill",
       "focus": "골라지는 후보",
       "params": {
-        "step": 2,
         "stage": {
           "sentence": "맛집은 ___ 있어요",
           "options": [
@@ -256,7 +252,6 @@
       "layout": "Chapter:chat",
       "focus": "똑같아 보이는 두 답",
       "params": {
-        "step": 3,
         "stage": {
           "messages": [
             {
@@ -421,63 +416,60 @@
     {
       "scene_id": 8,
       "relation": {
-        "type": "summary",
-        "statement": "환각은 모르는 걸 그럴듯하게, 자신 있게 지어내는 것",
+        "type": "dialogue",
+        "statement": "환각은 모르는 걸 그럴듯하게 지어낸 답이다",
         "elements": [
-          "모르는",
-          "그럴듯하게,"
+          "환각은,",
+          "지어내는"
         ]
       },
-      "layout": "Chapter:steps",
-      "focus": "세 마디",
+      "layout": "Chapter:chat",
+      "focus": "지어낸 답",
       "params": {
         "stage": {
-          "steps": [
-            "모르는 걸",
-            "그럴듯하게",
-            "자신 있게"
-          ],
-          "arrows": true
+          "messages": [
+            {
+              "who": "user",
+              "text": "우리 동네 맛집 알려줘"
+            },
+            {
+              "who": "ai",
+              "text": "솔밭식당! 역 앞 3번 출구예요"
+            }
+          ]
         }
       },
       "on_screen": [
-        "모르는",
-        "그럴듯하게,",
-        "자신"
+        "환각은,",
+        "지어내는"
       ],
       "build": [
         {
-          "at_word": "모르는",
-          "what": "①",
-          "action": "step",
+          "at_word": "정리하면",
+          "what": "처음 질문과 답 말풍선",
+          "action": "show",
           "args": {
             "index": 0
           }
         },
         {
-          "at_word": "그럴듯하게,",
-          "what": "②",
-          "action": "step",
+          "at_word": "모르는",
+          "what": "AI 답 말풍선",
+          "action": "show",
           "args": {
             "index": 1
           }
         },
         {
-          "at_word": "자신",
-          "what": "③",
-          "action": "step",
+          "at_word": "지어내는",
+          "what": "AI 답에 빨간 X",
+          "action": "wrong",
           "args": {
-            "index": 2
+            "index": 1
           }
-        },
-        {
-          "at_word": "거예요.",
-          "what": "세 줄을 한 번 짚음",
-          "action": "all",
-          "args": {}
         }
       ],
-      "carry": "",
+      "carry": "1·2장과 같은 대화",
       "rewrite": null
     },
     {

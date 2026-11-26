@@ -31,7 +31,7 @@ for key in sys.argv[1:]:
     L = [f"# 예시 세트: {plan.concept} ({meta.get('type', '')})\n",
          f"검토 상태: {'사람 검토 완료' if meta.get('reviewed') else '사람 검토 전'} · Claude Code 작성 · 실제 검증기 통과\n",
          "## 1. 개요 (담을 정보와 순서)\n", f"- **핵심 메시지**: {plan.key_message}", f"- **범위**: {plan.scope}",
-         f"- **외우기 공식**: {' · '.join(plan.mnemonic)}" + (f" ({plan.mnemonic_source})" if plan.mnemonic_source else ""),
+         f"- **외우기 공식**: {' · '.join(plan.mnemonic) or '없음 (정리 장에서 핵심 한 문장으로 압축)'}" + (f" ({plan.mnemonic_source})" if plan.mnemonic_source else ""),
          f"- **관통 예시**: {plan.example}\n", "| 장 | 역할 | 말할 내용 | 근거 |\n|---|---|---|---|"]
     L += [f"| {s.scene_id} | {s.purpose} | {' / '.join(s.points)} | {', '.join(s.fact_ids)} |" for s in plan.outline]
     used = {f for s in plan.outline for f in s.fact_ids}

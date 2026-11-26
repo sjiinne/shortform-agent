@@ -46,16 +46,17 @@ log = logging.getLogger("pipeline")
 
 class Approver(Protocol):
     def review_outline(self, plan: Plan, research: Research) -> tuple[str, str]:
-        """('approve'|'revise'|'cancel', 피드백). 새 비유(plan.analogy_is_new)는 여기서 승인받아야 기억된다."""
+        """('approve'|'revise'|'cancel'|'wait', 피드백). 새 비유(plan.analogy_is_new)는 여기서 승인받아야 기억된다.
+        'wait'는 사람이 아직 결정하지 않았다는 뜻이다(웹 UI). run()이 승인 대기 상태로 멈추고, resume하면 다시 묻는다."""
 
     def review_script(self, script: Script, report: FactReport, review: ScriptReview | None = None) -> tuple[str, str]:
-        """('approve'|'revise'|'cancel', 피드백)"""
+        """('approve'|'revise'|'cancel'|'wait', 피드백)"""
 
     def review_storyboard(self, board: Storyboard, script: Script) -> tuple[str, dict[int, str], set[int]]:
-        """('approve'|'revise'|'cancel', 수정할 장면 번호 → 피드백, 대본 교체 제안을 받아들일 장면 번호)."""
+        """('approve'|'revise'|'cancel'|'wait', 수정할 장면 번호 → 피드백, 대본 교체 제안을 받아들일 장면 번호)."""
 
-    def review_scenes(self, previews: dict[int, Path]) -> dict[int, str]:
-        """수정할 장면 번호 → 피드백. 비어 있으면 전부 승인."""
+    def review_scenes(self, previews: dict[int, Path]) -> dict[int, str] | None:
+        """수정할 장면 번호 → 피드백. 비어 있으면 전부 승인, None이면 사람 결정 대기."""
 
     def escalate(self, message: str) -> None:
         """사람이 판단해야 하는 실패를 알린다."""
@@ -97,10 +98,15 @@ class Pipeline:
         self.tts = make_tts(self.cfg["tts"])
         self.llm = LLM(self.cfg)
         self.memory = AnalogyMemory(ROOT / self.cfg["paths"].get("memory", "memory/analogies.json"))
+        self.paused = False  # 승인자가 'wait'(사람 결정 대기)를 돌려주면 run()이 그 상태에서 멈춘다
+        self.should_stop = None  # 단계 사이마다 확인하는 중지 요청(웹 UI의 중지 버튼)
 
     # ---------- 진입점 ----------
-    def create(self, source: Path, concept: str) -> str:
-        return self.store.create(concept, str(source.resolve()))
+    def create(self, source: Path, concept: str, *, direct: bool = False) -> str:
+        job_id = self.store.create(concept, str(source.resolve()))
+        if direct:
+            Job(job_id, concept, source, self.jobs_dir).save("direct", [])
+        return job_id
 
     def run(self, job_id: str) -> State:
         row = self.store.get(job_id)
@@ -123,7 +129,11 @@ class Pipeline:
             State.AWAIT_SCENE_REVIEW: self.await_scene_review,
             State.FINAL_RENDERED: self.done,
         }
+        self.paused = False
         while state in steps:
+            if getattr(self, "should_stop", None) and self.should_stop():
+                log.info("[%s] 중지 요청으로 %s에서 멈춤", job_id, state.value)
+                return state
             log.info("[%s] %s", job_id, state.value)
             try:
                 state = steps[state](job)
@@ -133,11 +143,14 @@ class Pipeline:
                 self.store.set_state(job_id, State.ESCALATED, str(e)[:500])
                 return State.ESCALATED
             self.store.set_state(job_id, state)
+            if self.paused:  # 사람 결정 대기. 결정이 오면 resume으로 이 상태부터 다시 돈다
+                return state
         return state
 
     # ---------- 단계 ----------
     def ingest(self, job: Job) -> State:
-        pages = parse_source(job.source, job.dir)
+        # 참고자료 없이 요청한 작업(웹 UI)은 개념 지식과 웹 보충 조사로만 조사한다
+        pages = parse_source(job.source, job.dir) if job.source.is_file() else []
         job.save("pages", pages)
         return State.INGESTED
 
@@ -146,9 +159,12 @@ class Pipeline:
 
     # ----- 1단계: 자료조사·정보정리·핵심 파악 -----
     def research(self, job: Job) -> State:
-        research = roles.researcher(self.cfg, self.llm, job, job.concept, self._pages(job))
+        pages = self._pages(job)
+        research = roles.researcher(self.cfg, self.llm, job, job.concept, pages)
         web: list[WebSource] = []
-        if roles.needs_web(self.cfg, research):  # 참고자료로 부족할 때만 믿을 만한 도메인에서 보충
+        # 참고자료로 부족할 때만 믿을 만한 도메인에서 보충. 참고자료 없이 요청한 작업은 늘 보충한다
+        no_source = not pages and roles._mode(self.cfg, "web_researcher") != "stub"
+        if no_source or roles.needs_web(self.cfg, research):
             research, web = roles.web_supplement(self.cfg, self.llm, job, research)
             log.info("웹 보충 조사: 사실 %d개, 출처 %d곳", sum(f.source.startswith("web:") for f in research.facts),
                      len(web))
@@ -161,6 +177,8 @@ class Pipeline:
 
     # ----- 2단계: 개요 작성 -----
     def outline(self, job: Job, feedback: str | None = None) -> State:
+        if job.has("direct"):
+            return self.write_script(job, feedback)
         previous = job.load("plan", Plan) if feedback and job.has("plan") else None
         job.save("plan", roles.outliner(self.cfg, self.llm, job, job.load("research", Research), self.memory,
                                         feedback, previous))
@@ -170,6 +188,9 @@ class Pipeline:
         """사람이 영상의 방향(핵심 메시지, 비유, 장면 구성)을 정하는 곳. 대본 전이라 고치는 비용이 가장 싸다."""
         plan = job.load("plan", Plan)
         decision, feedback = self.approver.review_outline(plan, job.load("research", Research))
+        if decision == "wait":
+            self.paused = True
+            return State.AWAIT_OUTLINE_APPROVAL
         if decision == "cancel":
             return State.CANCELLED
         if decision == "revise":
@@ -181,21 +202,41 @@ class Pipeline:
 
     def write_script(self, job: Job, feedback: str | None = None) -> State:
         """대본 작가 ↔ 편집장 루프. 편집장(상위 모델)이 기준 미달로 보면 검토 내용을 들고 작가가 다시 쓴다."""
-        plan, research = job.load("plan", Plan), job.load("research", Research)
+        research = job.load("research", Research)
         previous = job.load("script", Script) if feedback and job.has("script") else None
-        script = roles.scriptwriter(self.cfg, self.llm, job, plan, research, feedback, previous)
+        def draft(notes: str | None, prior: Script | None) -> tuple[Plan, Script]:
+            if job.has("direct"):
+                return roles.direct_script(self.cfg, self.llm, job, research, notes, prior)
+            plan = job.load("plan", Plan)
+            return plan, roles.scriptwriter(self.cfg, self.llm, job, plan, research, notes, prior)
+
+        plan, script = draft(feedback, previous)
         rcfg = self.cfg.get("review", {})
         rounds, threshold = rcfg.get("max_rounds", 2), rcfg.get("pass_score", 4)
         review = None
+        repaired_facts = False
         for i in range(rounds + 1):
             review = roles.reviewer(self.cfg, self.llm, job, plan, script, self._pages(job), feedback,
                                     self._web(job))
             log.info("편집장 검토 %d: 훅 %d 이해 %d 흐름 %d 개요 %d", i + 1, review.hook, review.clarity,
                      review.flow, review.outline_fit)
-            if review.passed(threshold) or i == rounds:
+            if repaired_facts or review.passed(threshold) or i == rounds:
                 break
-            script = roles.scriptwriter(self.cfg, self.llm, job, plan, research,
-                                        roles.review_to_feedback(review, feedback), script)
+            errors = [issue for issue in review.fact_issues if issue.grounding == "error"]
+            if errors:
+                updated = roles.repair_facts(self.cfg, self.llm, job, plan, script, errors, feedback)
+                if updated is None:
+                    break
+                script = updated
+                repaired_facts = True
+                continue
+            if (not any(issue.severity == "must" and issue.aspect not in {"hook", "tone"}
+                        for issue in review.issues)
+                    and min(review.clarity, review.flow, review.outline_fit) >= threshold):
+                break
+            plan, script = draft(roles.review_to_feedback(review, feedback), script)
+        if job.has("direct"):
+            job.save("plan", plan)
         job.save("script", script)
         job.save("review", review)  # 마지막 검토(통과 못 했으면 사람이 그 사실을 보고 판단)
         return State.SCRIPTED
@@ -210,6 +251,9 @@ class Pipeline:
         script, report = job.load("script", Script), job.load("factcheck", FactReport)
         review = job.load("review", ScriptReview) if job.has("review") else None
         decision, feedback = self.approver.review_script(script, report, review)
+        if decision == "wait":
+            self.paused = True
+            return State.AWAIT_SCRIPT_APPROVAL
         if decision == "cancel":
             return State.CANCELLED
         if decision == "revise":
@@ -232,6 +276,9 @@ class Pipeline:
         거절하면 그 장면만 원문 기준으로 콘티를 다시 짠다."""
         board, script = job.load("storyboard", Storyboard), job.load("script", Script)
         decision, feedback, accepted = self.approver.review_storyboard(board, script)
+        if decision == "wait":
+            self.paused = True
+            return State.AWAIT_STORYBOARD_APPROVAL
         if decision == "cancel":
             return State.CANCELLED
         if decision == "revise" and feedback:
@@ -410,6 +457,9 @@ class Pipeline:
         ext = "png" if self._html() else "mp4"  # HTML 렌더러는 장면별 정지 화면 + 전체 미리보기(preview/preview.mp4)
         previews = {s.scene_id: job.dir / "preview" / f"scene_{s.scene_id:02d}.{ext}" for s in specs}
         feedback = self.approver.review_scenes(previews)
+        if feedback is None:  # 사람 결정 대기
+            self.paused = True
+            return State.AWAIT_SCENE_REVIEW
         if feedback:
             self.direct(job, feedback)
             state = self.preview(job, only=set(feedback))

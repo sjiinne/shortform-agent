@@ -27,6 +27,8 @@ agents:
   director:     { mode: llm, model: "anthropic/claude-sonnet-5.5", reasoning: low, cache: true, schema: false }  # 콘티가 있으면 쓰지 않는다(콘티 → 명세는 코드 변환). 콘티 없는 옛 작업용
   coder:        { mode: stub, model: "" }   # 템플릿 장면은 LLM 없이 코드 생성 (custom 경로는 3주 차)
   critic:       { mode: llm, model: "anthropic/claude-haiku-5.5" }  # 키프레임 비전 검사
+  # 웹 UI 채팅 창구: 사용자의 말을 행동(새 작업, 승인, 수정 요청 ...)으로 바꾼다. 메시지당 1센트 미만
+  chat:         { mode: llm, model: "anthropic/claude-haiku-5.5" }
 
 openrouter:
   base_url: "https://openrouter.ai/api/v1"
@@ -77,3 +79,7 @@ paths:
   jobs_dir: jobs
   db: jobs/jobs.sqlite3
   memory: memory/analogies.json   # 개념별 비유 기억 (나중에 gbrain)
+
+web:                        # uv run python -m app.web.server
+  host: tailscale           # tailscale: 이 컴퓨터의 Tailscale 주소에만 연다(외부 와이파이에 노출되지 않음) | 127.0.0.1 | 0.0.0.0
+  port: 8420

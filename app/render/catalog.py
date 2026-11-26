@@ -42,7 +42,7 @@ CATALOG: dict[str, dict] = {
                      "map{points:[{label: 7자 이내, x: -1~1, y: -1~1(위가 +)}] 2~6개, query: 선택 {label: 8자 이내, x, y}, "
                      "coords: 선택 bool(점마다 숫자 좌표 [x, y, …]를 함께 표시)} "
                      "(뜻 지도: 글마다 뜻에 따라 좌표가 정해지고, 뜻이 비슷한 글끼리 가까이 놓인다. 질문 점에서 가까운 글을 찾는다. "
-                     "뜻이 비슷한 글은 가깝게, 다른 글은 멀게 둔다) | "
+                     "관계 설명용은 모든 point에 x,y 대신 group: near 또는 far를 지정한다. query 좌표도 자동 배치한다. 실제 좌표 설명에는 x,y를 쓴다) | "
                      "board{layout: row|column|grid|ring, items:[{id, label: 8자 이내, icon: 선택}] 1~6개, "
                      "groups: 선택 [{label: 8자 이내, ids:[item id]}] 2개까지, links: 선택 [{from, to, label: 6자 이내 선택}] 6개까지} "
                      "(범용 무대: 카드, 점선 묶음 상자, 화살표. 전용 무대가 없는 관계에만 쓴다. "
@@ -737,6 +737,21 @@ def effective_narration(shot, narration: str) -> str:
     return narration
 
 
+def _place_map_groups(stage: dict) -> None:
+    """관계로 지정한 두 무리를 고정 배치한다. 숫자 좌표가 있는 기존 지도는 그대로 쓴다."""
+    points = stage.get("points")
+    if not isinstance(points, list) or not 2 <= len(points) <= 6:
+        return
+    if not all(isinstance(p, dict) and p.get("group") in ("near", "far") for p in points):
+        return
+    for group, x in (("near", -0.30), ("far", 0.78)):
+        members = [p for p in points if p["group"] == group]
+        for i, point in enumerate(members):
+            point.update(x=x, y=(i - (len(members) - 1) / 2) * 0.34)
+    if isinstance(stage.get("query"), dict):
+        stage["query"].update(x=-0.9, y=0.0)
+
+
 def shot_to_spec(shot, duration: float = 0.0) -> SceneSpec:
     """승인된 콘티 한 장을 템플릿 명세로 바꾼다. LLM 없이 그대로 옮긴다."""
     from app.schemas import Beat
@@ -746,7 +761,10 @@ def shot_to_spec(shot, duration: float = 0.0) -> SceneSpec:
     if template == "IconStage" and sub:
         params["layout"] = sub
     if template == "Chapter":
-        params.setdefault("stage", {})["kind"] = sub
+        stage = params.setdefault("stage", {})
+        stage["kind"] = sub
+        if sub == "map":
+            _place_map_groups(stage)
     beats = [Beat(at_word=b.at_word, action=b.action, args=b.args) for b in shot.build]
     return SceneSpec(scene_id=shot.scene_id, duration_sec=duration, template=template, params=params,
                      beats=beats, relation=shot.relation)

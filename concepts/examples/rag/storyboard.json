@@ -117,7 +117,7 @@
       "scene_id": 3,
       "relation": {
         "type": "intro",
-        "statement": "RAG는 AI가 회사 규정집 같은 자료를 찾아보고 답하게 하는 방법, 순서는 찾고·붙이고·답하고",
+        "statement": "RAG는 AI가 회사 규정집 같은 자료를 찾아보고 답하게 하는 방법, 순서는 찾고·참고하고·답하고",
         "elements": [
           "RAG예요.",
           "찾고,"
@@ -129,7 +129,7 @@
         "stage": {
           "steps": [
             "찾고",
-            "붙이고",
+            "참고하고",
             "답하고"
           ]
         }
@@ -137,7 +137,7 @@
       "on_screen": [
         "RAG예요.",
         "찾고,",
-        "붙이고,",
+        "참고하고,",
         "답하고."
       ],
       "build": [
@@ -164,8 +164,8 @@
           }
         },
         {
-          "at_word": "붙이고,",
-          "what": "② 붙이고",
+          "at_word": "참고하고,",
+          "what": "② 참고하고",
           "action": "step",
           "args": {
             "index": 1
@@ -237,7 +237,7 @@
         "statement": "찾은 부분을 질문에 붙여 AI에게 건넨다",
         "elements": [
           "찾은",
-          "질문에"
+          "질문과"
         ]
       },
       "layout": "Chapter:attach",
@@ -251,7 +251,7 @@
       },
       "on_screen": [
         "찾은",
-        "질문에",
+        "질문과",
         "AI한테"
       ],
       "build": [
@@ -262,13 +262,13 @@
           "args": {}
         },
         {
-          "at_word": "질문에",
+          "at_word": "질문과",
           "what": "질문 카드",
           "action": "query",
           "args": {}
         },
         {
-          "at_word": "붙여서,",
+          "at_word": "함께",
           "what": "조각이 클립으로 붙음",
           "action": "attach",
           "args": {}
@@ -335,7 +335,7 @@
       "scene_id": 7,
       "relation": {
         "type": "decomposition",
-        "statement": "R·A·G는 검색·증강·생성, 곧 찾고·붙이고·답하고",
+        "statement": "R·A·G는 검색·증강·생성, 곧 찾고·참고하고·답하고",
         "elements": [
           "R은",
           "A는",
@@ -348,7 +348,7 @@
         "stage": {
           "steps": [
             "찾고",
-            "붙이고",
+            "참고하고",
             "답하고"
           ],
           "letters": [
@@ -384,7 +384,7 @@
         },
         {
           "at_word": "A는",
-          "what": "A → Augmented → 증강 → 붙이고",
+          "what": "A → Augmented → 증강 → 참고하고",
           "action": "step",
           "args": {
             "index": 1
@@ -516,10 +516,10 @@
       "scene_id": 10,
       "relation": {
         "type": "summary",
-        "statement": "연차 질문에 찾고, 붙이고, 근거로 답한다",
+        "statement": "연차 질문에 찾고, 참고하고, 근거로 답한다",
         "elements": [
           "찾고,",
-          "붙이고,"
+          "참고하고,"
         ]
       },
       "layout": "Chapter:steps",
@@ -528,7 +528,7 @@
         "stage": {
           "steps": [
             "찾고",
-            "붙이고",
+            "참고하고",
             "답하고"
           ],
           "arrows": true
@@ -536,7 +536,7 @@
       },
       "on_screen": [
         "찾고,",
-        "붙이고,",
+        "참고하고,",
         "RAG예요."
       ],
       "build": [
@@ -549,7 +549,7 @@
           }
         },
         {
-          "at_word": "붙이고,",
+          "at_word": "참고하고,",
           "what": "②",
           "action": "step",
           "args": {

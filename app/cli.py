@@ -65,6 +65,9 @@ class TerminalApprover:
                 print(f"  · 장면 {i.scene_id} [{i.aspect}] {i.problem} → {i.suggestion}")
             for h in review.hook_alternatives:
                 print(f"  · 훅 후보: {h}")
+        if self.auto and report.has_errors:
+            print("→ 사실 오류가 남아 대본 승인 대기. 자동 승인 옵션 없이 resume 하세요.")
+            return "wait", ""
         if self.auto:
             print("→ 자동 승인")
             return "approve", ""
@@ -136,6 +139,7 @@ def main() -> None:
     mk = sub.add_parser("make", help="새 영상 만들기")
     mk.add_argument("--source", required=True, type=Path, help="참고자료 PDF/PPTX (강의 슬라이드, 공식 문서, 논문 등)")
     mk.add_argument("--concept", required=True)
+    mk.add_argument("--direct", action="store_true", help="조사 결과에서 개요 호출 없이 바로 집필")
     mk.add_argument("--auto-approve", action="store_true")
     mk.add_argument("--stub", action="store_true", help="LLM 없이 전부 stub으로 실행")
     rs = sub.add_parser("resume", help="멈춘 작업 이어서 실행")
@@ -149,7 +153,7 @@ def main() -> None:
         for role in cfg["agents"].values():
             role["mode"] = "stub"
     pipe = Pipeline(TerminalApprover(args.auto_approve), cfg)
-    job_id = pipe.create(args.source, args.concept) if args.cmd == "make" else args.job_id
+    job_id = pipe.create(args.source, args.concept, direct=args.direct) if args.cmd == "make" else args.job_id
     state = pipe.run(job_id)
     print(f"\njob {job_id}: {state.value}")
 

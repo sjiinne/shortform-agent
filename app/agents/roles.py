@@ -32,6 +32,9 @@ from app.knowledge import concept_key, knowledge_brief
 from app.memory import AnalogyMemory
 from app.schemas import (
     CriticVerdict,
+    DirectDraft,
+    DirectScene,
+    FactIssue,
     FactReport,
     OutlineScene,
     Plan,
@@ -40,6 +43,7 @@ from app.schemas import (
     ScriptReview,
     WebFindings,
     WebSource,
+    NarrationFixes,
     Script,
     ScriptScene,
     SceneSpec,
@@ -85,6 +89,11 @@ def source_excerpt(concept: str, pages: list[SourcePage], only: list[int] | None
 
 # ================= 1단계: 자료조사·정보정리·핵심 파악 =================
 RESEARCH_LIMIT = 20000  # 조사 단계는 자료를 넓게 읽는다
+CORE_FACTS_MAX = 4  # importance 3은 개요에 반드시 들어간다. 많으면 영상이 기술 설명으로 빽빽해진다
+# 개요 points 글자 수 합의 상한(목표 글자 수 대비). 대본은 points에 이음말과 어미를 붙여 늘어나므로
+# 개요가 목표를 다 채우면 대본이 넘친다(측정 때 개요 1.3~1.4배 → Sonnet 초안 553~582자, 목표 380자).
+# 검토를 마친 예시 개요는 0.73~0.75배였다.
+OUTLINE_POINTS_RATIO = 0.8
 
 
 def researcher(cfg: dict, llm: LLM, job: Job, concept: str, pages: list[SourcePage]) -> Research:
@@ -107,8 +116,12 @@ def researcher(cfg: dict, llm: LLM, job: Job, concept: str, pages: list[SourcePa
         ids = [f.id for f in r.facts]
         if len(set(ids)) != len(ids):
             errs.append("fact id가 겹칩니다.")
+        core = [f.id for f in r.facts if f.importance == 3 and f.source != "개념지식"]
         if not any(f.importance == 3 for f in r.facts):
             errs.append("importance 3(핵심)인 사실이 하나 이상 있어야 합니다.")
+        elif len(core) > CORE_FACTS_MAX:
+            errs.append(f"importance 3인 사실이 {len(core)}개({', '.join(core)})입니다. 3은 영상에 반드시 들어가니, "
+                        f"비전공자가 개념을 이해하는 데 꼭 필요한 {CORE_FACTS_MAX}개 이하만 남기고 나머지는 2로 낮추세요.")
         for f in r.facts:
             if f.source == "개념지식":
                 continue
@@ -209,6 +222,13 @@ def outliner(cfg: dict, llm: LLM, job: Job, research: Research, memory: AnalogyM
             errs.append(f"장면 {crowded}의 points가 3개 이상입니다. 장 하나는 5~8초라 1~2개만 담고, 넘치면 장면을 나누세요.")
         if [s.scene_id for s in p.outline] != list(range(1, len(p.outline) + 1)):
             errs.append("outline의 scene_id는 1부터 순서대로 매기세요.")
+        cap = round(p.target_chars * OUTLINE_POINTS_RATIO)
+        if (total := sum(len(x) for s in p.outline for x in s.points)) > cap:
+            per = ", ".join(f"{s.scene_id}번 {sum(len(x) for x in s.points)}자" for s in p.outline)
+            errs.append(f"points 글자 수 합이 {total}자로 상한 {cap}자(target_chars의 {OUTLINE_POINTS_RATIO:.0%})를 넘습니다. "
+                        f"대본은 points에 말을 붙여 쓰므로 개요가 목표를 다 채우면 대본이 넘칩니다. 지금 장마다: {per}. "
+                        f"장마다 약 {cap // max(p.num_scenes, 1)}자, 보통 points 1개로 줄이세요. "
+                        f"완성된 내레이션 문장 대신 말할 핵심만 짧은 구절로 쓰세요.")
         used = {fid for s in p.outline for fid in s.fact_ids}
         if bad := used - fact_ids:
             errs.append(f"없는 fact id를 썼습니다: {sorted(bad)}. 조사 결과의 id만 쓰세요.")
@@ -268,6 +288,10 @@ EXEMPLARS_DIR = Path(__file__).resolve().parents[2] / "concepts" / "exemplars"
 
 
 EXAMPLES_DIR = Path(__file__).resolve().parents[2] / "concepts" / "examples"
+# 내레이션에 쓰면 안 되는 문자. TTS가 그대로 읽거나 어색하게 끊는다.
+# 작은따옴표와 물결표(수백~수천)는 Kanana 초안에서 빠져나간 적이 있다.
+NARRATION_BANNED = "()[]\n\"“”'‘’~"
+BANNED_MSG = "괄호, 따옴표(작은따옴표 포함), 물결표, 줄바꿈을 쓰지 마세요. 범위는 말로 풀어 쓰세요(수백~수천 → 수백에서 수천)."
 EXAMPLES_MAX = 4  # 단계마다 보여 줄 예시 세트 상한. 지금은 있는 예시를 다 보여 준다(같은 개념 제외)
 
 
@@ -359,6 +383,43 @@ def exemplars_text(concept: str, n: int = EXAMPLES_MAX) -> str:
             + "\n\n".join(blocks) + "\n\n")
 
 
+def direct_script(cfg: dict, llm: LLM, job: Job, research: Research,
+                  feedback: str | None = None, previous: Script | None = None) -> tuple[Plan, Script]:
+    facts = {fact.id: fact for fact in research.facts}
+    if not facts:
+        raise ValueError("직접 집필에 사용할 조사 사실이 없습니다.")
+    if _mode(cfg, "scriptwriter") == "stub":
+        draft = DirectDraft(key_message=research.core_idea, example=research.concept, scenes=[
+            DirectScene(scene_id=i, narration=f.statement, visual_intent=f.statement, fact_ids=[f.id])
+            for i, f in enumerate(research.facts[:5], 1)])
+    else:
+        def check(draft: DirectDraft) -> list[str]:
+            errs = []
+            for i, scene in enumerate(draft.scenes, 1):
+                if scene.scene_id != i or not set(scene.fact_ids) <= facts.keys():
+                    errs.append(f"{i}장 번호나 근거 ID를 확인하세요.")
+                if not scene.narration.strip() or any(c in scene.narration for c in NARRATION_BANNED):
+                    errs.append(f"{i}장 내레이션을 확인하세요. {BANNED_MSG}")
+            lines = [sc.narration for sc in draft.scenes]
+            return errs + check_script(lines, pronounce=cfg.get("tts", {}).get("pronounce"))
+
+        user = research.model_dump_json() + "\n" + exemplars_text(research.concept)
+        if previous:
+            user += "\n이전 대본: " + previous.model_dump_json()
+        if feedback:
+            user += "\n수정 요청: " + feedback
+        draft = llm.structured(job, "scriptwriter", prompt("direct_writer"), user, DirectDraft, validate=check)
+
+    outline = [OutlineScene(scene_id=s.scene_id, purpose=s.visual_intent, points=[s.narration],
+                            fact_ids=s.fact_ids, visual_idea=s.visual_intent) for s in draft.scenes]
+    plan = Plan(concept=research.concept, key_message=draft.key_message, scope=research.core_idea,
+                example=draft.example, num_scenes=len(outline), outline=outline,
+                source_pages=research.pages([fid for s in outline for fid in s.fact_ids]))
+    script = Script(concept=research.concept, scenes=[
+        ScriptScene(scene_id=s.scene_id, narration=s.narration, visual_intent=s.visual_intent) for s in draft.scenes])
+    return plan, script
+
+
 def scriptwriter(cfg: dict, llm: LLM, job: Job, plan: Plan, research: Research,
                  feedback: str | None = None, previous: Script | None = None) -> Script:
     if _mode(cfg, "scriptwriter") == "stub":
@@ -372,17 +433,22 @@ def scriptwriter(cfg: dict, llm: LLM, job: Job, plan: Plan, research: Research,
     lo, hi = int(plan.target_chars * 0.9), int(plan.target_chars * 1.1)  # 지침과 같은 ±10%
 
     def check(s: Script) -> list[str]:
+        # 글자 수는 여기서 대본 전체를 다시 쓰게 하지 않는다. 다시 쓰면 넘친 장을 줄이며 다른 장이 늘어나
+        # 오락가락한다. 길이는 fit_length가 넘친 만큼만 고른 장에서 고친다. 터무니없이 벗어난 경우만 전체를 다시 쓴다.
         errs = []
         if len(s.scenes) != plan.num_scenes:
             errs.append(f"장면 수가 {len(s.scenes)}개입니다. 개요대로 {plan.num_scenes}개로 맞추세요.")
-        if not lo <= s.total_chars <= hi:
-            per = ", ".join(f"{sc.scene_id}번 {len(sc.narration)}자" for sc in s.scenes)
-            how = "줄이세요" if s.total_chars > hi else "늘리세요"
-            errs.append(f"전체 글자 수가 {s.total_chars}자입니다. {lo}~{hi}자로 맞추세요. 현재 장면별: {per}. "
-                        f"장면별 예산과 차이가 큰 장면부터 {how}. 나머지 장면은 그대로 두세요.")
+        if not lo * 0.7 <= s.total_chars <= hi * 1.4:
+            # 총합만 알려 주면 모델이 어느 장을 얼마나 줄일지 모른다(EXAONE 945자 → 906자). 모델은 글자를 못 세니
+            # 코드가 센 장별 글자 수와 예산을 함께 준다.
+            per = ", ".join(f"{sc.scene_id}번 {len(sc.narration)}자(예산 {budget.get(sc.scene_id, 0)}자)" for sc in s.scenes)
+            more = "넘친" if s.total_chars > hi else "모자란"
+            how = "꾸밈말과 겹치는 말을 빼서" if s.total_chars > hi else "개요의 말할 내용을 조금 더 풀어서"
+            errs.append(f"전체 글자 수가 {s.total_chars}자로 목표 {plan.target_chars}자와 너무 다릅니다. 지금 장마다: {per}. "
+                        f"예산보다 많이 {more} 장부터 {how} 다시 쓰세요.")
         for sc in s.scenes:
-            if any(c in sc.narration for c in "()[]\n\"“”"):
-                errs.append(f"장면 {sc.scene_id}: 괄호, 따옴표, 줄바꿈을 쓰지 마세요.")
+            if any(c in sc.narration for c in NARRATION_BANNED):
+                errs.append(f"장면 {sc.scene_id}: {BANNED_MSG}")
         if [sc.scene_id for sc in s.scenes] != list(range(1, len(s.scenes) + 1)):
             errs.append("scene_id는 1부터 순서대로 매기세요.")
         # 사람 검토로 확정한 말투·연결 규칙 중 코드로 확실히 잡히는 것 (편집장에게 가기 전에 거른다)
@@ -400,10 +466,111 @@ def scriptwriter(cfg: dict, llm: LLM, job: Job, plan: Plan, research: Research,
     if feedback:
         user += f"\n\n이전 대본:\n{previous.model_dump_json(indent=2) if previous else '(없음)'}"
         user += f"\n\n수정 요청(feedback): {feedback}"
-    return llm.structured(job, "scriptwriter", prompt("scriptwriter"), user, Script, validate=check)
+    script = llm.structured(job, "scriptwriter", prompt("scriptwriter"), user, Script, validate=check)
+    return fit_length(cfg, llm, job, plan, script)
+
+
+SCENE_MAX_CHARS = 75  # 장 하나 약 11.5초. 넘으면 화면 하나가 오래 멈춘 것처럼 늘어진다
+
+
+def length_targets(lens: dict[int, int], budget: dict[int, int], target: int) -> dict[int, int]:
+    """다시 쓸 장과 목표 글자 수. 전체는 target ±10% 안, 장 하나는 SCENE_MAX_CHARS 이하면 된다(빈 dict).
+    넘친(모자란) 만큼만, 예산보다 가장 긴(짧은) 장부터 나눠 고친다. 나머지 장은 그대로 둔다."""
+    lo, hi = int(target * 0.9), int(target * 1.1)
+    goal = {sid: SCENE_MAX_CHARS - 5 for sid, n in lens.items() if n > SCENE_MAX_CHARS}  # 장 상한은 반드시
+    total = sum(lens.values()) - sum(lens[s] - g for s, g in goal.items())
+    if total > hi:  # 상한과 목표의 가운데까지 줄인다(모델이 글자 수를 정확히 못 맞추니 여유를 둔다)
+        need = total - (hi + target) // 2
+        order = sorted((s for s in lens if s not in goal), key=lambda s: (lens[s] - budget.get(s, 0), lens[s]), reverse=True)
+        for s in order:
+            if need < 5:  # 가운데보다 몇 자 남아도 범위 안이다. 한두 글자만 줄이라고 하지 않는다
+                break
+            room = min(max(lens[s] - budget.get(s, 0), 6), round(lens[s] * 0.35))  # 한 장을 3분의 1 넘게 깎지 않는다
+            cut = min(max(need, 5), room, lens[s] - 25)
+            if cut >= 5:
+                goal[s], need = lens[s] - cut, need - cut
+    elif total < lo:
+        need = (lo + target) // 2 - total
+        order = sorted((s for s in lens if s not in goal), key=lambda s: (budget.get(s, 0) - lens[s], -lens[s]), reverse=True)
+        for s in order:
+            if need < 5:
+                break
+            add = min(need, max(budget.get(s, 0) - lens[s], 8) + 8, SCENE_MAX_CHARS - 5 - lens[s])
+            if add >= 5:
+                goal[s], need = lens[s] + add, need - add
+    return goal
+
+
+def fit_length(cfg: dict, llm: LLM, job: Job, plan: Plan, script: Script, rounds: int = 3) -> Script:
+    """대본 길이 맞추기: 고른 장만 목표 글자 수로 다시 쓰게 하고, 코드가 그 장만 바꿔 끼운다."""
+    budget = scene_budgets(plan)
+    pron = cfg.get("tts", {}).get("pronounce")
+    for r in range(rounds):
+        narr = {s.scene_id: s.narration for s in script.scenes}
+        goal = length_targets({k: len(v) for k, v in narr.items()}, budget, plan.target_chars)
+        if not goal:
+            return script
+        log.info("대본 길이 맞추기 %d: 전체 %d자 → 고칠 장 %s", r + 1, script.total_chars,
+                 ", ".join(f"{s}번 {len(narr[s])}→{g}자" for s, g in sorted(goal.items())))
+        lines = "\n".join(f"- {s}번 (지금 {len(narr[s])}자) → {g - 3}~{g}자" if g < len(narr[s])
+                          else f"- {s}번 (지금 {len(narr[s])}자) → {g}~{g + 3}자" for s, g in sorted(goal.items()))
+        user = (f"대본 전체(문맥, 장마다 글자 수):\n" + "\n".join(f"[{s}] ({len(n)}자) {n}" for s, n in narr.items())
+                + f"\n\n영상 길이를 맞추려고 아래 장만 다시 쓴다. 다른 장은 건드리지 않는다.\n{lines}\n"
+                f"뜻, 외우기 공식 낱말, 관통 예시, 앞뒤 장과의 연결은 그대로 두고 길이만 맞춘다. 줄일 때는 꾸밈말과 겹치는 말을 뺀다. "
+                f"띄어쓰기를 포함해 글자 수를 세어 확인한다.\n고칠 장 scene_id: {sorted(goal)}\n"
+                f'출력: {{"scenes": [{{"scene_id": 번호, "narration": "새 문장"}}]}}에 고칠 장만')
+
+        def check(fx: NarrationFixes) -> list[str]:
+            got = sorted(x.scene_id for x in fx.scenes)
+            if got != sorted(goal):
+                return [f"scene_id {sorted(goal)}만 정확히 하나씩 보내세요. (받은 것: {got})"]
+            errs = [f"장면 {x.scene_id}: {BANNED_MSG}" for x in fx.scenes
+                    if any(c in x.narration for c in NARRATION_BANNED)]
+            merged = narr | {x.scene_id: x.narration for x in fx.scenes}
+            return errs + check_script([merged[k] for k in sorted(merged)], plan.mnemonic, pron)
+
+        fx = llm.structured(job, "scriptwriter", prompt("scriptwriter"), user, NarrationFixes, validate=check)
+        new = {x.scene_id: x.narration for x in fx.scenes}
+        script = script.model_copy(update={"scenes": [s.model_copy(update={"narration": new.get(s.scene_id, s.narration)})
+                                                     for s in script.scenes]})
+    narr = {s.scene_id: s.narration for s in script.scenes}
+    if goal := length_targets({k: len(v) for k, v in narr.items()}, budget, plan.target_chars):
+        raise ValueError(f"대본 길이를 {rounds}번 고쳐도 맞추지 못했습니다: 전체 {script.total_chars}자"
+                         f"(목표 {plan.target_chars}자 ±10%), 장별 {[len(n) for n in narr.values()]}, 남은 고칠 장 {sorted(goal)}")
+    return script
 
 
 # ---------------- Reviewer (편집장) ----------------
+def repair_facts(cfg: dict, llm: LLM, job: Job, plan: Plan, script: Script,
+                 errors: list[FactIssue], feedback: str | None) -> Script | None:
+    targets = {error.scene_id for error in errors}
+    if not targets.issubset({scene.scene_id for scene in script.scenes}):
+        return None
+    user = (f"대본 전체: {script.model_dump_json()}\n"
+            f"편집장이 원문과 대조한 오류: {[e.model_dump() for e in errors]}\n"
+            f"사람 요청: {feedback or ''}\n"
+            "지적된 장면의 사실 오류만 바로잡고 앞뒤 연결과 기존 길이를 유지하세요. "
+            "고친 장면의 scene_id와 narration만 반환하세요.")
+    try:
+        fixes = llm.structured(job, "scriptwriter", prompt("scriptwriter"), user, NarrationFixes, retries=0)
+    except ValueError as exc:
+        log.warning("사실 수정 결과를 적용하지 못했습니다: %s", exc)
+        return None
+    if sorted(f.scene_id for f in fixes.scenes) != sorted(targets):
+        return None
+    updates = {f.scene_id: f.narration for f in fixes.scenes}
+    if any(not n.strip() or any(ch in n for ch in NARRATION_BANNED) for n in updates.values()):
+        return None
+    scenes = [s.model_copy(update={"narration": updates[s.scene_id]}) if s.scene_id in updates else s
+              for s in script.scenes]
+    updated = script.model_copy(update={"scenes": scenes})
+    if not job.has("direct") and not int(plan.target_chars * .9) <= updated.total_chars <= int(plan.target_chars * 1.1):
+        return None
+    if check_script([s.narration for s in scenes], plan.mnemonic, cfg.get("tts", {}).get("pronounce")):
+        return None
+    return updated
+
+
 def reviewer(cfg: dict, llm: LLM, job: Job, plan: Plan, script: Script, pages: list[SourcePage],
              human_feedback: str | None = None, web_sources: list[WebSource] | None = None) -> ScriptReview:
     """전달력 검토와 팩트체크를 한 번에 한다. 팩트체크는 조사 결과가 아니라 원본 참고자료와 대조한다
@@ -421,6 +588,9 @@ def reviewer(cfg: dict, llm: LLM, job: Job, plan: Plan, script: Script, pages: l
             f"대본:\n{script.model_dump_json(indent=2)}")
     if human_feedback:
         user += f"\n\n사람의 수정 요청(대본이 반영해야 함): {human_feedback}"
+    if job.has("direct"):
+        user += (f"\n직접 집필 대본이다. 위 장면 목록은 집필 결과에서 파생됐다. "
+                 f"outline_fit은 조사 전달 목표에 비춰 평가한다: {plan.scope}")
     return llm.structured(job, "reviewer", prompt("reviewer"), user, ScriptReview)
 
 

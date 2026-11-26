@@ -417,7 +417,8 @@ class Scene:
                 f'<div>{esc(text)}</div>{extra}</div>')
 
     def beat_search(self, a: str, args: dict, t: float):
-        n, hit = self.p["stage"].get("docs", 6), self.p["stage"].get("hit", 4)
+        n = max(1, int(self.p["stage"].get("docs", 6)))
+        hit = min(max(0, int(self.p["stage"].get("hit", 4))), n - 1)  # 범위 밖이면 마지막 자료
         if not getattr(self, "_lens", False):
             self._lens = True
             self.root_extra += f'<div class="lens" id="{self.id("lens")}">{self.li("search", STEP[1], 2.2)}</div>'
@@ -429,7 +430,8 @@ class Scene:
                                f'{{opacity: 1, y: 0, rotation: {(-2, 1.5, -1, 2, -1.5, 1)[i % 6]}, duration: .45, '
                                f'ease: "expo.out"}}, {t + i * .06:.3f});')
         elif a == "scan":  # 돋보기가 자료를 훑다가 맞는 조각에서 멈춘다
-            path = [0, 1, 2, hit] if hit not in (0, 1, 2) else [3, 4, 5, hit]
+            # 맞는 자료가 아닌 것들을 최대 세 장 훑은 뒤 맞는 자료에서 멈춘다. 자료 수(docs)는 장마다 다르다
+            path = [i for i in range(n) if i != hit][:3] + [hit]
             self.js.append(f'(function(){{ const P = {json.dumps([self.id(f"d{i}") for i in path])}.map(centerOf);'
                            f' tl.set("#{self.id("lens")}", {{x: P[0].x - 75, y: P[0].y - 75}}, {t:.3f});'
                            f' tl.to("#{self.id("lens")}", {{opacity: 1, duration: .2}}, {t:.3f});'

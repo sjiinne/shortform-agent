@@ -8,8 +8,8 @@
     },
     {
       "scene_id": 2,
-      "narration": "이런 걸 환각이라고 해요. 모르는 걸, 그럴듯하게, 자신 있게 말하는 거죠.",
-      "visual_intent": "세 마디가 하나씩"
+      "narration": "이런 걸 환각이라고 해요. AI가 모르는 걸 아는 것처럼, 그럴듯하게 지어내는 거죠.",
+      "visual_intent": "AI의 틀린 답 위로 환각이라는 이름이 붙는 순간"
     },
     {
       "scene_id": 3,
@@ -39,7 +39,7 @@
     {
       "scene_id": 8,
       "narration": "정리하면 환각은, 모르는 걸 그럴듯하게, 자신 있게 지어내는 거예요.",
-      "visual_intent": "세 마디 정리"
+      "visual_intent": "지어낸 답이 다시 X로 짚이는 모습"
     },
     {
       "scene_id": 9,

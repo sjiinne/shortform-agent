@@ -1,19 +1,15 @@
 {
   "concept": "토큰",
-  "key_message": "AI는 글을 토큰이라는 조각으로 쪼개 읽고, 이어 쓰고, 요금도 그 개수로 세요.",
+  "key_message": "AI는 글을 토큰이라는 조각으로 읽고 쓰고, 요금과 한 번에 읽는 양도 토큰 개수로 정해져요.",
   "scope": "토큰이 무엇이고 AI가 토큰으로 무엇을 하는지. 분할 결과는 예시이며 모델마다 다르다는 점은 화면 분할을 '예시'로만 쓰는 것으로 지킨다. 언어별 토큰 수 차이(F6)는 두 문장 비교로 보여주되 분할은 예시로만 쓴다.",
   "analogy": null,
   "analogy_breaks": null,
-  "mnemonic": [
-    "쪼개 읽고",
-    "이어 쓰고",
-    "개수로 세고"
-  ],
+  "mnemonic": [],
   "mnemonic_source": null,
   "example": "오늘 날씨 어때라는 질문",
-  "num_scenes": 8,
+  "num_scenes": 7,
   "is_simple": false,
-  "target_chars": 390,
+  "target_chars": 360,
   "outline": [
     {
       "scene_id": 1,
@@ -39,19 +35,7 @@
     },
     {
       "scene_id": 3,
-      "purpose": "2 주제 제시: 공식 예고",
-      "points": [
-        "쪼개서 읽고, 이어서 쓰고, 개수로 셈"
-      ],
-      "fact_ids": [
-        "F2",
-        "F3"
-      ],
-      "visual_idea": ""
-    },
-    {
-      "scene_id": 4,
-      "purpose": "3 디테일 ① 쪼개 읽고",
+      "purpose": "3 디테일 ① 조각은 단어와 다름",
       "points": [
         "조각은 단어가 아니라 자주 붙어 나오는 글자 묶음",
         "그래서 한 단어가 여러 조각이 되기도 함"
@@ -63,8 +47,8 @@
       "visual_idea": ""
     },
     {
-      "scene_id": 5,
-      "purpose": "3 디테일 ② 이어 쓰고",
+      "scene_id": 4,
+      "purpose": "3 디테일 ② 답도 토큰으로 씀",
       "points": [
         "답도 토큰을 하나씩 골라 이어 붙여 만듦"
       ],
@@ -74,8 +58,8 @@
       "visual_idea": ""
     },
     {
-      "scene_id": 6,
-      "purpose": "3 디테일 ③ 개수로 세고",
+      "scene_id": 5,
+      "purpose": "3 디테일 ③ 요금과 양도 토큰 개수로",
       "points": [
         "읽고 쓰는 단위가 토큰이라, AI를 쓴 만큼 내는 요금과 한 번에 읽을 수 있는 글의 양이 토큰 개수로 정해짐"
       ],
@@ -85,7 +69,7 @@
       "visual_idea": ""
     },
     {
-      "scene_id": 7,
+      "scene_id": 6,
       "purpose": "4 반전·오해",
       "points": [
         "같은 뜻이어도 언어마다 조각 수가 다름",
@@ -97,11 +81,11 @@
       "visual_idea": ""
     },
     {
-      "scene_id": 8,
+      "scene_id": 7,
       "purpose": "5 정리 + 훅 회수",
       "points": [
-        "쪼개서 읽고, 이어서 쓰고, 개수로 셈",
-        "오늘 날씨 어때도 토큰 몇 개로 읽힌 것"
+        "AI는 글을 토큰이라는 조각으로 읽고 씀",
+        "오늘 날씨 어때도 토큰 몇 개로 나뉘어 읽힌 것"
       ],
       "fact_ids": [
         "F2",

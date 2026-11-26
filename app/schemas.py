@@ -6,9 +6,10 @@ LLM 출력도 여기서 검증되므로, 스키마가 곧 에이전트 간 계�
 
 from __future__ import annotations
 
+import re
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class SourcePage(BaseModel):
@@ -71,7 +72,7 @@ class WebFindings(BaseModel):
 class OutlineScene(BaseModel):
     scene_id: int
     purpose: str = Field(description="이 장면의 역할: 훅, 정의, 비유, 동작 설명, 오해 바로잡기, 정리 등")
-    points: list[str] = Field(description="이 장면에서 말할 내용 1~3개")
+    points: list[str] = Field(description="이 장면에서 말할 핵심. 보통 1개, 많아야 2개. 짧은 구절로")
     fact_ids: list[str] = Field(default_factory=list, description="근거로 쓰는 Research.facts의 id")
     visual_idea: str = Field("", description="화면 아이디어 한 줄")
 
@@ -85,7 +86,7 @@ class Plan(BaseModel):
     analogy: str | None = None
     analogy_breaks: str | None = Field(None, description="비유가 실제 동작과 달라지는 지점")
     mnemonic: list[str] = Field(default_factory=list,
-                                description="외우기 공식: 개념의 동작을 2~3개 동사로. 예: ['찾고', '붙이고', '답하고']")
+                                description="외우기 공식: 개념의 동작을 2~3개 동사로. 예: ['찾고', '참고하고', '답하고']")
     mnemonic_source: str | None = Field(None, description="공식이 나온 이름 풀이. 예: '검색·증강·생성'. 없으면 null")
     example: str = Field("", description="영상 전체를 관통하는 구체적 예시 하나. 예: '회사 휴가 규정을 묻는 질문'")
     num_scenes: int = Field(ge=1, le=10)
@@ -101,6 +102,33 @@ class ScriptScene(BaseModel):
     scene_id: int
     narration: str
     visual_intent: str
+
+
+class DirectScene(ScriptScene):
+    fact_ids: list[str] = Field(min_length=1)
+
+
+    @field_validator("narration")
+    @classmethod
+    def spell_count_range(cls, value: str) -> str:
+        return re.sub(r"(?<![\d.,-])(\d+)\s*~\s*(\d+)개", r"\1개에서 \2개", value)
+
+
+class DirectDraft(BaseModel):
+    key_message: str = Field(min_length=1)
+    example: str = Field(min_length=1)
+    scenes: list[DirectScene] = Field(min_length=1, max_length=10)
+
+
+class NarrationFix(BaseModel):
+    scene_id: int
+    narration: str
+
+
+class NarrationFixes(BaseModel):
+    """길이 맞추기: 고르라고 한 장만 다시 쓴 내레이션. 나머지 장은 코드가 원문 그대로 둔다."""
+
+    scenes: list[NarrationFix]
 
 
 class Script(BaseModel):
