@@ -22,6 +22,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 HF = Path(__file__).resolve().parent
 W, H = 1080, 1920
+PAPER = "#F1E7D6"
+ILLUSTRATION_RECT = (0, 0, W, H)
+ILLUSTRATED_CHAT_END = 710
 
 # 외우기 공식 단계 색 (1, 2, 3단계)
 STEP = {1: "#3E7BEA", 2: "#A86F07", 3: "#18875A"}  # 글자로도 쓰여서 종이 배경 대비 3:1 이상
@@ -269,7 +272,8 @@ def esc(s) -> str:
 class Scene:
     """장 하나의 HTML과 타임라인을 만든다."""
 
-    def __init__(self, spec: dict, idx: int, total: int, project: Path):
+    def __init__(self, spec: dict, idx: int, total: int, project: Path, illustration: str | None = None):
+        self.illustration = illustration
         self.spec, self.idx, self.total, self.project = spec, idx, total, project
         self.cid = f"c{spec['scene_id']}"
         self.p = spec["params"]
@@ -341,7 +345,7 @@ class Scene:
                            f'{json.dumps(CROSS if a == "wrong" else CHECK)};')
             self.js.append(f'tl.set("#{self.id(f"s{i}")}", {{backgroundColor: "{col}"}}, 0);')
             self.stamp(f'#{self.id(f"s{i}")}', t)
-            if a == "wrong":
+            if a == "wrong" and not self.illustration:
                 self.js.append(f'tl.to("#{self.id(f"b{i}")}", {{color: "#B04049", duration: .3}}, {t:.3f});')
 
     def stage_blocked(self, st: dict) -> str:
@@ -841,28 +845,60 @@ class Scene:
             getattr(self, f"beat_{kind}")(b["action"], b.get("args", {}), t)
         dur = self.spec["duration_sec"]
         fade = f'["#{self.id("stage")}"{"".join(f", {k!r}" for k in kw)}]'
+        art = ""
+        layer_style = ""
+        stage_style = ""
+        chat_style = ""
+        scene_scale = 1
+        if self.illustration:
+            x, y, width, height = ILLUSTRATION_RECT
+            art_id = self.id("illustration")
+            art = (f'<img id="{art_id}" src="{esc(self.illustration)}" alt="" '
+                   f'style="position:absolute;left:{x}px;top:{y}px;width:{width}px;height:{height}px;'
+                   'object-fit:cover">')
+            if kind == "chat":
+                stage_style = f"top:120px;bottom:{H - ILLUSTRATED_CHAT_END + 36}px;justify-content:flex-start"
+                chat_style = """
+                  .stage .chat { gap: 18px; }
+                  .stage .msg.user { flex-direction: row; }
+                  .stage .msg.ai { flex-direction: row; justify-content: flex-end; }
+                  .stage .msg .av { display: none; }
+                  .stage .msg .bubble { border-radius: 42px; box-shadow: none; }
+                  .stage .msg.user .bubble { background: #FFFEFA; color: #1D2130; }
+                  .stage .msg.ai .bubble { background: #3D348A; color: #fff; }
+                """
+            else:
+                scene_scale = .8
+                layer_style = "transform:translateY(320px) scale(.8);transform-origin:47.5% 0"
+            fade = fade[:-1] + f', "#{art_id}"]'
         return f"""<template>
-  <style>{CSS}</style>
+  <style>{CSS}{chat_style}</style>
   <div id="root" data-composition-id="{self.cid}" data-width="{W}" data-height="{H}">
-    <div class="stage" id="{self.id("stage")}">{stage_html}</div>
-    {self.root_extra}
+    {art}
+    <div id="{self.id("graphics")}" style="position:absolute;inset:0;{layer_style}">
+      <div class="stage" id="{self.id("stage")}" style="{stage_style}">{stage_html}</div>
+      {self.root_extra}
+    </div>
   </div>
   <script>
     const tl = gsap.timeline({{ paused: true }});
+    const graphics = document.getElementById("{self.id("graphics")}");
+    const sceneScale = {scene_scale};
     function centerOf(id) {{
       const r = document.getElementById(id).getBoundingClientRect();
-      const o = document.querySelector('[data-composition-id="{self.cid}"]').getBoundingClientRect();
-      return {{ x: r.left - o.left + r.width / 2, y: r.top - o.top + r.height / 2 }};
+      const o = graphics.getBoundingClientRect();
+      return {{ x: (r.left - o.left + r.width / 2) / sceneScale, y: (r.top - o.top + r.height / 2) / sceneScale }};
     }}
     function edgeLine(a, b) {{  // 두 카드의 테두리에서 테두리로 잇는 선분(가운데끼리 잇되 카드 안쪽은 뺀다)
-      const o = document.querySelector('[data-composition-id="{self.cid}"]').getBoundingClientRect();
+      const o = graphics.getBoundingClientRect();
       const ra = document.getElementById(a).getBoundingClientRect(), rb = document.getElementById(b).getBoundingClientRect();
       const ca = {{ x: ra.left - o.left + ra.width / 2, y: ra.top - o.top + ra.height / 2 }};
       const cb = {{ x: rb.left - o.left + rb.width / 2, y: rb.top - o.top + rb.height / 2 }};
       const dx = cb.x - ca.x, dy = cb.y - ca.y;
       const cut = (r) => Math.min(Math.abs((r.width / 2 + 18) / (dx || 1e-6)), Math.abs((r.height / 2 + 18) / (dy || 1e-6)));
       const ta = cut(ra), tb = cut(rb);
-      return {{ x1: ca.x + dx * ta, y1: ca.y + dy * ta, x2: cb.x - dx * tb, y2: cb.y - dy * tb }};
+      return {{ x1: (ca.x + dx * ta) / sceneScale, y1: (ca.y + dy * ta) / sceneScale,
+               x2: (cb.x - dx * tb) / sceneScale, y2: (cb.y - dy * tb) / sceneScale }};
     }}
     // 장에는 제목, 꼬리표, 진행 표시를 두지 않는다. 화면은 무대 하나
     {chr(10).join("    " + s for s in self.js).strip()}
@@ -880,7 +916,8 @@ def font_faces() -> str:
         for w, n in ((400, "Regular"), (600, "SemiBold"), (700, "Bold"), (800, "ExtraBold")))
 
 
-def build_project(specs: list[dict], audio: dict[int, dict], out: Path) -> float:
+def build_project(specs: list[dict], audio: dict[int, dict], out: Path,
+                  illustrations: dict[int, Path] | None = None) -> float:
     """장면 명세와 음성으로 HyperFrames 프로젝트를 만든다. 전체 길이(초)를 돌려준다."""
     out = Path(out)
     if out.exists():
@@ -894,9 +931,16 @@ def build_project(specs: list[dict], audio: dict[int, dict], out: Path) -> float
     (out / "assets" / "textures" / "paper-grain.svg").write_text(GRAIN_SVG, encoding="utf-8")
     (out / "assets" / "textures" / "paper-fiber.svg").write_text(FIBER_SVG, encoding="utf-8")
 
+    art_paths = {}
+    for sid, source in (illustrations or {}).items():
+        asset = out / "assets" / "illustrations" / f"scene_{sid:02d}.png"
+        asset.parent.mkdir(exist_ok=True)
+        shutil.copyfile(source, asset)
+        art_paths[sid] = asset.relative_to(out).as_posix()
+
     hosts, audios, t = [], [], 0.0
     for i, spec in enumerate(specs, 1):
-        sc = Scene(spec, i, len(specs), out)
+        sc = Scene(spec, i, len(specs), out, art_paths.get(spec["scene_id"]))
         (out / "compositions" / f"{sc.cid}.html").write_text(sc.build(), encoding="utf-8")
         d = round(spec["duration_sec"], 3)
         hosts.append(f'<div id="{sc.cid}" class="clip" data-composition-id="{sc.cid}" data-composition-src="compositions/{sc.cid}.html" '
@@ -917,10 +961,10 @@ def build_project(specs: list[dict], audio: dict[int, dict], out: Path) -> float
     <style>
       {font_faces()}
       * {{ margin: 0; padding: 0; box-sizing: border-box; }}
-      html, body {{ width: {W}px; height: {H}px; overflow: hidden; background: #F1E7D6; }}
+      html, body {{ width: {W}px; height: {H}px; overflow: hidden; background: {PAPER}; }}
       #root {{ position: relative; width: 100%; height: 100%; }}
       /* 종이 배경은 영상 내내 그대로 (장이 바뀌어도 바탕은 끊기지 않는다) */
-      .bg {{ position: absolute; inset: 0; z-index: 0; background: linear-gradient(180deg, #F8F1E4 0%, #F1E7D6 100%); }}
+      .bg {{ position: absolute; inset: 0; z-index: 0; background: linear-gradient(180deg, #F8F1E4 0%, {PAPER} 100%); }}
       .fiber {{ position: absolute; inset: 0; z-index: 0; background-image: url('assets/textures/paper-fiber.svg');
                background-size: 1080px 1080px; opacity: .22; mix-blend-mode: multiply; }}
       .grain {{ position: absolute; inset: 0; z-index: 0; background-image: url('assets/textures/paper-grain.svg');

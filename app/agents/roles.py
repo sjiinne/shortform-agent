@@ -20,6 +20,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from openai import APIError
 from pydantic import BaseModel
 
 from app.adapters.llm import LLM, prompt
@@ -28,8 +29,9 @@ from app.agents import stub_data
 from app.script_rules import check_mnemonic, check_script
 from app.job import Job
 from app.render.catalog import CATALOG, catalog_text, layout_of, validate_shot, validate_spec
-from app.knowledge import concept_key, knowledge_brief
+from app.knowledge import concept_key, knowledge_brief, load_concepts
 from app.memory import AnalogyMemory
+from app.retrieval import passage_chunks, rank_passages
 from app.schemas import (
     CriticVerdict,
     DirectDraft,
@@ -75,16 +77,23 @@ def _pages_mentioning(concept: str, pages: list[SourcePage]) -> list[SourcePage]
 def source_excerpt(concept: str, pages: list[SourcePage], only: list[int] | None = None,
                    limit: int = SOURCE_LIMIT) -> str:
     chosen = [p for p in pages if p.page in only] if only else _pages_mentioning(concept, pages)
-    if not chosen:
-        chosen = pages
-    out, n = [], 0
-    for p in chosen:
-        block = f"[p.{p.page}]\n{p.markdown}\n"
-        if n + len(block) > limit:
+    excerpt, _ = _format_excerpt(chosen or pages, limit)
+    return excerpt
+
+
+def _format_excerpt(passages: list[SourcePage], limit: int) -> tuple[str, list[SourcePage]]:
+    blocks = []
+    included = []
+    length = 0
+    for passage in passages:
+        block = f"[p.{passage.page}]\n{passage.markdown}\n"
+        block_length = len(block) + bool(blocks)
+        if length + block_length > limit:
             break
-        out.append(block)
-        n += len(block)
-    return "\n".join(out) or "(강의자료에서 텍스트를 찾지 못함)"
+        blocks.append(block)
+        included.append(passage)
+        length += block_length
+    return "\n".join(blocks) or "(강의자료에서 텍스트를 찾지 못함)", included
 
 
 # ================= 1단계: 자료조사·정보정리·핵심 파악 =================
@@ -94,6 +103,24 @@ CORE_FACTS_MAX = 4  # importance 3은 개요에 반드시 들어간다. 많으�
 # 개요가 목표를 다 채우면 대본이 넘친다(측정 때 개요 1.3~1.4배 → Sonnet 초안 553~582자, 목표 380자).
 # 검토를 마친 예시 개요는 0.73~0.75배였다.
 OUTLINE_POINTS_RATIO = 0.8
+
+
+def _research_excerpt(cfg: dict, llm: LLM, job: Job, concept: str,
+                      pages: list[SourcePage]) -> tuple[str, list[SourcePage]]:
+    settings = cfg.get("research", {})
+    model = settings.get("embedding_model")
+    chunks = passage_chunks(pages)
+    if model and chunks:
+        entry = load_concepts().get(concept_key(concept), {})
+        query = " / ".join(dict.fromkeys([concept, *entry.get("aliases", [])]))
+        try:
+            ranked = rank_passages(llm, job, model, query, chunks)
+            return _format_excerpt(ranked[:settings.get("top_k", 8)], RESEARCH_LIMIT)
+        except (APIError, ValueError) as exc:
+            log.warning("임베딩 검색 실패(%s). 키워드로 자료를 발췌합니다.", type(exc).__name__)
+    matched_pages = {page.page for page in _pages_mentioning(concept, pages)}
+    chosen = [chunk for chunk in chunks if chunk.page in matched_pages]
+    return _format_excerpt(chosen or chunks, RESEARCH_LIMIT)
 
 
 def researcher(cfg: dict, llm: LLM, job: Job, concept: str, pages: list[SourcePage]) -> Research:
@@ -107,7 +134,9 @@ def researcher(cfg: dict, llm: LLM, job: Job, concept: str, pages: list[SourcePa
             ResearchFact(id="F1", statement=first[:120], kind="definition",
                          source=f"p.{hits[0].page}" if hits else "개념지식", importance=3)])
 
-    valid_pages = {p.page for p in pages}
+    excerpt, passages = _research_excerpt(cfg, llm, job, concept, pages)
+    valid_pages = {passage.page for passage in passages}
+    allowed_sources = {f"p.{page}" for page in valid_pages}
 
     def check(r: Research) -> list[str]:
         errs = []
@@ -125,15 +154,15 @@ def researcher(cfg: dict, llm: LLM, job: Job, concept: str, pages: list[SourcePa
         for f in r.facts:
             if f.source == "개념지식":
                 continue
-            num = f.source[2:].split(",")[0].strip() if f.source.startswith("p.") else ""
-            if not num.isdigit() or int(num) not in valid_pages:
-                errs.append(f"{f.id}: source '{f.source}'가 잘못됐습니다. 'p.페이지번호' 또는 '개념지식'만 씁니다.")
+            if f.source not in allowed_sources:
+                errs.append(f"{f.id}: source '{f.source}'가 잘못됐습니다. 발췌에 있는 'p.페이지번호' 또는 '개념지식'을 쓰세요.")
         return errs
 
-    excerpt = source_excerpt(concept, pages, limit=RESEARCH_LIMIT)
     user = (f"개념: {concept}\n\n{knowledge_brief(concept, with_analogies=False)}\n\n"
             f"참고자료 발췌 (페이지 번호: {sorted(valid_pages)}):\n{excerpt}")
-    return llm.structured(job, "researcher", prompt("researcher"), user, Research, validate=check)
+    result = llm.structured(job, "researcher", prompt("researcher"), user, Research, validate=check)
+    job.save("research_passages", passages)
+    return result
 
 
 def needs_web(cfg: dict, research: Research) -> bool:
@@ -581,9 +610,17 @@ def reviewer(cfg: dict, llm: LLM, job: Job, plan: Plan, script: Script, pages: l
     if web_sources:
         web = "웹 보충 출처(팩트체크 기준):\n" + "\n".join(
             f"[{s.url}] {s.title}\n{s.content[:1500]}" for s in web_sources) + "\n\n"
+    if job.has("research_passages"):
+        passages = job.load_list("research_passages", SourcePage)
+        cited = set(plan.source_pages)
+        excerpt, _ = _format_excerpt(
+            [passage for passage in passages if not cited or passage.page in cited], RESEARCH_LIMIT,
+        )
+    else:
+        excerpt = source_excerpt(plan.concept, pages, plan.source_pages or None)
     user = (f"승인된 개요:\n{plan.model_dump_json(indent=2)}\n\n"
             f"{knowledge_brief(plan.concept, with_analogies=False)}\n\n"
-            f"참고자료 발췌(팩트체크 기준):\n{source_excerpt(plan.concept, pages, plan.source_pages or None)}\n\n"
+            f"참고자료 발췌(팩트체크 기준):\n{excerpt}\n\n"
             f"{web}"
             f"대본:\n{script.model_dump_json(indent=2)}")
     if human_feedback:
@@ -642,6 +679,8 @@ def storyboarder(cfg: dict, llm: LLM, job: Job, plan: Plan, script: Script,
             f"개요 요약:\n{json.dumps(plan_brief, ensure_ascii=False, indent=2)}\n\n"
             f"확정된 대본:\n{json.dumps(scenes, ensure_ascii=False, indent=2)}\n\n"
             f"콘티를 짤 장면 scene_id: {targets}")
+    image_limit = max(0, min(2, cfg.get("illustration", {}).get("max_per_video", 0))) if html else 0
+    user += f"\n삽화 후보 상한: 영상 전체 최대 {image_limit}장. 기본 후보는 첫 훅 장면."
     if feedback:
         user += (f"\n\n이전 콘티(previous):\n{previous.model_dump_json(indent=2) if previous else '(없음)'}"
                  f"\n\n수정 요청(feedback):\n{json.dumps(feedback, ensure_ascii=False) if isinstance(feedback, dict) else feedback}")

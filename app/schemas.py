@@ -237,6 +237,11 @@ class Rewrite(BaseModel):
     reason: str = Field(description="왜 바꾸면 보여줄 수 있는지 한 줄")
 
 
+class IllustrationBrief(BaseModel):
+    subject: str = Field(min_length=1, max_length=240, description="삽화에 실제로 그릴 핵심 소재와 배치")
+    continuity: str = Field("", max_length=300, description="다음 장면과 이어지는 요소의 색·형태·방향, 그리고 HTML 합성 여부")
+
+
 class Shot(BaseModel):
     """콘티 한 장(화면 하나). 대본이 확정된 뒤, 장면 내레이션에 맞춰 화면 구성을 계획한다."""
 
@@ -250,6 +255,7 @@ class Shot(BaseModel):
     on_screen: list[str] = Field(default_factory=list, description="화면에 나오는 요소들(내레이션 낱말로)")
     build: list[BuildStep] = Field(default_factory=list, description="말하는 순간마다 쌓이는 순서, 2~5개")
     carry: str = Field("", description="앞 화면에서 이어지는 요소(같은 질문 카드 등). 없으면 빈칸")
+    illustration: IllustrationBrief | None = None
     rewrite: Rewrite | None = Field(None, description="보여줄 수 없는 문장이 있을 때만. build는 바뀐 문장 기준으로 쓴다")
 
 

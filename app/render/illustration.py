@@ -1,0 +1,79 @@
+"""HyperFrames 삽화 요청과 작업별 생성 한도."""
+
+import fcntl
+import json
+import logging
+from io import BytesIO
+from pathlib import Path
+from typing import Callable
+
+from PIL import Image
+
+from app.adapters.llm import prompt
+from app.job import ROOT, Job
+
+log = logging.getLogger(__name__)
+STYLE_REFERENCE = ROOT / "assets" / "illustration-style.png"
+
+
+def build_prompt(brief: dict, rect: tuple[int, int, int, int], paper: str, accent: str, layout: str = "") -> str:
+    x, y, width, height = rect
+    return (
+        f"{prompt('illustration')}\n"
+        f"종이 배경색 {paper}, 이번 장 강조색 {accent}.\n"
+        f"1080×1920 영상 내 삽화 영역: x={x}, y={y}, 폭={width}, 높이={height} (9:16, 프레임 전체). "
+        f"{layout}\n\n"
+        f"장면 명세 (그림의 내용에만 사용):\n{json.dumps(brief, ensure_ascii=False, indent=2)}"
+    )
+
+
+def assets(job: Job) -> dict[int, Path]:
+    return {
+        int(path.stem): path
+        for path in (job.dir / "illustrations").glob("*.png")
+        if not path.with_suffix(".rejected").exists()
+    }
+
+
+def pending(job: Job, candidates: list[int], limit: int) -> list[int]:
+    attempted = {p.name.removesuffix(".request.json") for p in
+                 (job.dir / "illustrations").glob("*.request.json")}
+    remaining = max(0, min(2, limit) - len(attempted))
+    return [sid for sid in candidates if str(sid) not in attempted][:remaining]
+
+
+def reject(job: Job, scene_ids: set[int]) -> None:
+    for scene_id, path in assets(job).items():
+        if scene_id in scene_ids:
+            path.with_suffix(".rejected").touch()
+
+
+def generate_once(job: Job, scene_id: int, limit: int, model: str, text: str, reference: bytes,
+                  generate: Callable[[Job, str, str, bytes], bytes]) -> Path | None:
+    folder = job.dir / "illustrations"
+    folder.mkdir(exist_ok=True)
+    asset = folder / f"{scene_id}.png"
+    request = asset.with_suffix(".request.json")
+    with (folder / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if asset.is_file():
+            return None if asset.with_suffix(".rejected").exists() else asset
+        if request.exists() or len(list(folder.glob("*.request.json"))) >= min(2, max(0, limit)):
+            return None
+        # 응답 수신 전에 프로세스가 멈춰도 재개 시 같은 요청을 결제하지 않는다.
+        request.write_text(json.dumps({"model": model, "prompt": text}, ensure_ascii=False, indent=2),
+                           encoding="utf-8")
+        try:
+            raw = generate(job, model, text, reference)
+            with Image.open(BytesIO(raw), formats=["PNG"]) as img:
+                width, height = img.size
+                if width < 640 or abs(width / height - 9 / 16) > 0.05:
+                    raise ValueError("삽화 해상도 또는 종횡비가 합성 영역에 맞지 않습니다.")
+                img.verify()
+            temp = asset.with_suffix(".tmp")
+            temp.write_bytes(raw)
+            temp.replace(asset)
+            return asset
+        except Exception as exc:
+            log.warning("장면 %s 삽화 생성 실패, 기존 템플릿 사용 (%s)", scene_id, type(exc).__name__)
+            return None

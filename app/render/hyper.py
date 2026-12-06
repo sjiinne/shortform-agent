@@ -10,7 +10,11 @@ import importlib.util
 import json
 import shutil
 import subprocess
+import tempfile
+from io import BytesIO
 from pathlib import Path
+
+from PIL import Image
 
 from app.job import ROOT
 from app.schemas import SceneAudio, SceneSpec
@@ -37,9 +41,33 @@ def _run(args: list[str], cwd: Path, timeout: int = 1200) -> str:
     return proc.stdout
 
 
-def build(specs: list[SceneSpec], audios: dict[int, SceneAudio], out: Path) -> float:
+def build(specs: list[SceneSpec], audios: dict[int, SceneAudio], out: Path,
+          illustrations: dict[int, Path] | None = None) -> float:
     return _chapters().build_project([s.model_dump() for s in specs],
-                                     {k: a.model_dump() for k, a in audios.items()}, out)
+                                     {k: a.model_dump() for k, a in audios.items()}, out, illustrations)
+
+
+def illustration_style(spec: SceneSpec) -> tuple[tuple[int, int, int, int], str, str, str]:
+    chapters = _chapters()
+    is_chat = spec.params.get("stage", {}).get("kind") == "chat"
+    layout = (
+        f"상단 y=0~{chapters.ILLUSTRATED_CHAT_END}은 말풍선용 크림 단색 배경. "
+        f"피사체는 y={chapters.ILLUSTRATED_CHAT_END}~1450, 바닥은 화면 전체 폭. "
+        "자막용 y=1450~1690은 피사체가 없는 단색 바닥. 바닥은 화면 끝까지 이어진다."
+        if is_chat else
+        "주요 피사체는 상단에 크게 배치한다. 중하단 y=560~1600은 HTML 그래픽과 자막을 위해 단순하게 유지한다."
+    )
+    return chapters.ILLUSTRATION_RECT, chapters.PAPER, chapters.STEP.get(spec.params.get("step"), chapters.ACCENT), layout
+
+
+def reference_frame(project: Path, time_sec: float) -> bytes:
+    with tempfile.TemporaryDirectory() as tmp:
+        _run(["snapshot", "--at", str(round(time_sec, 3)), "--no-end", "-o", tmp], project)
+        with Image.open(next(Path(tmp).glob("frame-*.png"))) as image:
+            image.thumbnail((540, 960))
+            result = BytesIO()
+            image.save(result, format="PNG")
+            return result.getvalue()
 
 
 def check(project: Path) -> list[str]:

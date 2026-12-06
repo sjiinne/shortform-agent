@@ -6,6 +6,7 @@ structured()는 JSON 스키마를 지정해 호출하고 pydantic으로 검증�
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
@@ -76,11 +77,66 @@ class LLM:
     def model_for(self, role: str) -> str:
         return self.cfg["agents"][role]["model"]
 
-    def _call(self, job: Job, role: str, model: str, messages: list, out_cls: type[BaseModel],
-              use_schema: bool):
+    def _check_budget(self, job: Job) -> None:
         limit = self.cfg["budget"]["per_video_usd"]
         if job.total_cost() >= limit:
             raise BudgetExceeded(f"영상 1편 예산 ${limit}를 넘었습니다 (현재 ${job.total_cost():.3f}).")
+
+    def generate_illustration(self, job: Job, model: str, text: str, reference: bytes,
+                              style_reference: bytes | None = None) -> bytes:
+        self._check_budget(job)
+        content = [{"type": "text", "text": text}]
+        for frame in (style_reference, reference):
+            if frame:
+                url = "data:image/png;base64," + base64.b64encode(frame).decode("ascii")
+                content.append({"type": "image_url", "image_url": {"url": url}})
+        response = self.client.with_options(max_retries=0).chat.completions.create(
+            model=model,
+            messages=[{"role": "user", "content": content}],
+            extra_body={
+                "modalities": ["image", "text"],
+                "image_config": {"aspect_ratio": "9:16", "image_size": "1K"},
+                "provider": {"allow_fallbacks": False},
+                "usage": {"include": True},
+            },
+            timeout=120.0,
+        )
+        usage = response.usage
+        job.add_cost("illustration", float(getattr(usage, "cost", 0) or 0),
+                     getattr(usage, "prompt_tokens", 0) or 0,
+                     getattr(usage, "completion_tokens", 0) or 0)
+        message = response.choices[0].message.model_dump()
+        images = message.get("images") or []
+        url = (images[0].get("image_url") or {}).get("url", "") if images else ""
+        header, _, encoded = url.partition(",")
+        if header != "data:image/png;base64":
+            raise ValueError("이미지 모델이 PNG를 반환하지 않았습니다.")
+        return base64.b64decode(encoded, validate=True)
+
+    def embed(self, job: Job, model: str, texts: list[str]) -> list[list[float]]:
+        vectors = []
+        batch_size = 16
+        price = self.cfg.get("research", {}).get("embedding_usd_per_million_tokens", 0.0)
+        for start in range(0, len(texts), batch_size):
+            self._check_budget(job)
+            batch = texts[start:start + batch_size]
+            response = self.client.embeddings.create(
+                model=model, input=batch, encoding_format="float", timeout=20.0,
+            )
+            usage = response.usage
+            tokens = getattr(usage, "prompt_tokens", 0) or 0
+            reported_cost = getattr(usage, "cost", None)
+            cost = float(reported_cost) if reported_cost is not None else tokens * price / 1_000_000
+            job.add_cost("research_embeddings", cost, tokens)
+            ordered = sorted(response.data, key=lambda item: item.index)
+            if [item.index for item in ordered] != list(range(len(batch))):
+                raise ValueError("임베딩 응답의 인덱스가 요청과 일치하지 않습니다.")
+            vectors.extend(item.embedding for item in ordered)
+        return vectors
+
+    def _call(self, job: Job, role: str, model: str, messages: list, out_cls: type[BaseModel],
+              use_schema: bool):
+        self._check_budget(job)
         kwargs = {}
         if use_schema:
             kwargs["response_format"] = {

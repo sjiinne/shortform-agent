@@ -13,6 +13,8 @@
 from __future__ import annotations
 
 import logging
+import subprocess
+from functools import partial
 import math
 import re
 from pathlib import Path
@@ -385,14 +387,68 @@ class Pipeline:
     def _html(self) -> bool:
         return self.cfg["video"].get("renderer", "manim") == "html"
 
-    def _html_build(self, job: Job) -> tuple[Path, list[SceneSpec], dict[int, SceneAudio]]:
-        from app.render import hyper
+    def _html_build(self, job: Job, *, baseline: bool = False) -> tuple[Path, list[SceneSpec], dict[int, SceneAudio]]:
+        from app.render import hyper, illustration
 
         specs = job.load_list("specs", SceneSpec)
         audios = {a.scene_id: a for a in job.load_list("audio", SceneAudio)}
         project = job.dir / "html"
-        hyper.build(specs, audios, project)
+        images = {} if baseline or not self.cfg.get("illustration", {}).get("max_per_video") else illustration.assets(job)
+        hyper.build(specs, audios, project, images)
         return project, specs, audios
+
+    def _prepare_illustrations(self, job: Job) -> None:
+        from app.render import hyper, illustration
+
+        settings = self.cfg.get("illustration", {})
+        model, limit = settings.get("model"), settings.get("max_per_video", 0)
+        if not model or limit <= 0 or not job.has("storyboard"):
+            return
+        if self.cfg["agents"]["storyboarder"]["mode"] == "stub":
+            return
+        board = job.load("storyboard", Storyboard)
+        shots = {shot.scene_id: shot for shot in board.shots}
+        candidates = [shot.scene_id for shot in board.shots if shot.illustration]
+        pending = illustration.pending(job, candidates, limit)
+        if not pending or job.total_cost() >= self.cfg["budget"]["per_video_usd"]:
+            return
+        project, specs, _ = self._html_build(job, baseline=True)
+        if len(specs) < 2:
+            return
+        script = {scene.scene_id: scene for scene in job.load("script", Script).scenes}
+        starts = {}
+        start = 0.0
+        for spec in specs:
+            starts[spec.scene_id] = start
+            start += spec.duration_sec
+
+        generate = partial(self.llm.generate_illustration, style_reference=illustration.STYLE_REFERENCE.read_bytes())
+        for index, spec in enumerate(specs):
+            sid = spec.scene_id
+            if sid not in pending:
+                continue
+            prev = shots[specs[index - 1].scene_id] if index else None
+            following = specs[index + 1] if index + 1 < len(specs) else None
+            next_shot = shots[following.scene_id] if following else None
+            shot = shots[sid]
+            reference = following or specs[index - 1]
+            try:
+                frame = hyper.reference_frame(project, starts[reference.scene_id] +
+                                              max(0, reference.duration_sec - 0.45))
+            except (OSError, StopIteration, hyper.HyperError, subprocess.TimeoutExpired) as exc:
+                log.warning("장면 %s 삽화 참조 추출 실패 (%s)", sid, type(exc).__name__)
+                continue
+            brief = {
+                **shot.illustration.model_dump(),
+                "message": shot.relation.statement,
+                "narration": script[sid].narration,
+                "previous_end": prev.build[-1].what if prev and prev.build else "",
+                "next_start": next_shot.build[0].what if next_shot and next_shot.build else "",
+                "carry_to_next": next_shot.carry if next_shot else "",
+                "html_overlays": shot.on_screen,
+            }
+            text = illustration.build_prompt(brief, *hyper.illustration_style(spec))
+            illustration.generate_once(job, sid, limit, model, text, frame, generate)
 
     def _html_video(self, job: Job, quality: str, out: Path) -> Path:
         """HTML 프로젝트를 렌더하고 자막(상자)과 음량 정규화를 입힌다."""
@@ -407,10 +463,17 @@ class Pipeline:
 
     def _html_preview(self, job: Job) -> State:
         """검사(무료) → 장면별 정지 화면(사람 검토용) → 저화질 미리보기 영상. 비전 Critic은 쓰지 않는다."""
-        from app.render import hyper
+        from app.render import hyper, illustration
 
+        self._prepare_illustrations(job)
         project, specs, _ = self._html_build(job)
         errs = hyper.check(project)
+        if errs and self.cfg.get("illustration", {}).get("max_per_video", 0) and illustration.assets(job):
+            project, specs, _ = self._html_build(job, baseline=True)
+            baseline_errors = hyper.check(project)
+            if not baseline_errors:
+                illustration.reject(job, set(illustration.assets(job)))
+                errs = []
         if errs:
             self.approver.escalate(f"HTML 검사 오류: {errs[:5]}")
             return State.ESCALATED
@@ -461,6 +524,10 @@ class Pipeline:
             self.paused = True
             return State.AWAIT_SCENE_REVIEW
         if feedback:
+            if self._html():
+                from app.render import illustration
+
+                illustration.reject(job, set(feedback))
             self.direct(job, feedback)
             state = self.preview(job, only=set(feedback))
             return State.AWAIT_SCENE_REVIEW if state == State.PREVIEWED else state
