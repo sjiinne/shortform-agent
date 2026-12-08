@@ -151,7 +151,7 @@ class Pipeline:
 
     # ---------- 단계 ----------
     def ingest(self, job: Job) -> State:
-        # 참고자료 없이 요청한 작업(웹 UI)은 개념 지식과 웹 보충 조사로만 조사한다
+        # 웹과 CLI가 같은 자료 수집 경로를 쓴다. 제작에 필요한 근거는 조사 단계에서 확인한다.
         pages = parse_source(job.source, job.dir) if job.source.is_file() else []
         job.save("pages", pages)
         return State.INGESTED
@@ -161,12 +161,18 @@ class Pipeline:
 
     # ----- 1단계: 자료조사·정보정리·핵심 파악 -----
     def research(self, job: Job) -> State:
-        pages = self._pages(job)
+        pages = [page for page in self._pages(job) if page.markdown.strip()]
+        stub = roles._mode(self.cfg, "researcher") == "stub"
+        if not pages and not stub:
+            self.approver.escalate("영상의 기준이 될 강의자료 PDF 또는 PPTX를 첨부해 주세요.")
+            return State.ESCALATED
         research = roles.researcher(self.cfg, self.llm, job, job.concept, pages)
+        if not stub and not any(f.source.startswith("p.") and f.importance == 3 for f in research.facts):
+            job.save("research", research)
+            self.approver.escalate("강의자료에서 주제의 핵심 근거를 찾지 못했습니다. 관련 강의자료를 확인해 주세요.")
+            return State.ESCALATED
         web: list[WebSource] = []
-        # 참고자료로 부족할 때만 믿을 만한 도메인에서 보충. 참고자료 없이 요청한 작업은 늘 보충한다
-        no_source = not pages and roles._mode(self.cfg, "web_researcher") != "stub"
-        if no_source or roles.needs_web(self.cfg, research):
+        if roles.needs_web(self.cfg, research):
             research, web = roles.web_supplement(self.cfg, self.llm, job, research)
             log.info("웹 보충 조사: 사실 %d개, 출처 %d곳", sum(f.source.startswith("web:") for f in research.facts),
                      len(web))
@@ -225,8 +231,9 @@ class Pipeline:
             if repaired_facts or review.passed(threshold) or i == rounds:
                 break
             errors = [issue for issue in review.fact_issues if issue.grounding == "error"]
-            if errors:
-                updated = roles.repair_facts(self.cfg, self.llm, job, plan, script, errors, feedback)
+            if errors or review.missing_lecture_item_ids:
+                updated = roles.repair_facts(self.cfg, self.llm, job, plan, script, errors, feedback,
+                                             review.missing_lecture_item_ids)
                 if updated is None:
                     break
                 script = updated
@@ -246,7 +253,10 @@ class Pipeline:
     def fact_check(self, job: Job) -> State:
         """팩트체크는 편집장 검토에 포함돼 있다. 마지막 검토의 사실 지적을 사람 승인 화면용으로 저장만 한다."""
         review = job.load("review", ScriptReview) if job.has("review") else None
-        job.save("factcheck", FactReport(issues=review.fact_issues if review else []))
+        job.save("factcheck", FactReport(
+            issues=review.fact_issues if review else [],
+            missing_lecture_item_ids=review.missing_lecture_item_ids if review else [],
+        ))
         return State.FACT_CHECKED
 
     def await_script_approval(self, job: Job) -> State:
@@ -407,22 +417,48 @@ class Pipeline:
         if self.cfg["agents"]["storyboarder"]["mode"] == "stub":
             return
         board = job.load("storyboard", Storyboard)
+        from app.schemas import IllustrationBrief
+
+        script_scenes = job.load("script", Script).scenes
+        if not script_scenes:
+            return
         shots = {shot.scene_id: shot for shot in board.shots}
-        candidates = [shot.scene_id for shot in board.shots if shot.illustration]
+        hook = shots.get(script_scenes[0].scene_id)
+        candidates = []
+        if hook is not None:
+            existing = hook.illustration
+            if existing is None or not existing.focal_detail.strip():
+                hook.illustration = IllustrationBrief(
+                    subject=f"대본의 첫 상황을 9:16 전체 화면 삽화로 표현한다. 화면의 주인공은 {hook.focus[:120]}.",
+                    focal_detail=(hook.focus.strip() or script_scenes[0].narration)[:160],
+                    continuity="HTML로 합성할 글자와 말풍선 주변에 여백을 둔다.",
+                )
+            candidates.append(hook.scene_id)
+        used = len(candidates)
+        for shot in board.shots:
+            if used >= min(2, limit):
+                break
+            if hook and shot.scene_id == hook.scene_id:
+                continue
+            brief = shot.illustration
+            if brief is None or not brief.focal_detail.strip():
+                continue
+            if brief.reuse_reference_id and illustration.reuse(job, shot.scene_id, brief.reuse_reference_id):
+                used += 1
+            elif brief.generation_reason.strip():
+                candidates.append(shot.scene_id)
+                used += 1
         pending = illustration.pending(job, candidates, limit)
         if not pending or job.total_cost() >= self.cfg["budget"]["per_video_usd"]:
             return
         project, specs, _ = self._html_build(job, baseline=True)
-        if len(specs) < 2:
-            return
-        script = {scene.scene_id: scene for scene in job.load("script", Script).scenes}
+        script = {scene.scene_id: scene for scene in script_scenes}
         starts = {}
         start = 0.0
         for spec in specs:
             starts[spec.scene_id] = start
             start += spec.duration_sec
 
-        generate = partial(self.llm.generate_illustration, style_reference=illustration.STYLE_REFERENCE.read_bytes())
         for index, spec in enumerate(specs):
             sid = spec.scene_id
             if sid not in pending:
@@ -431,23 +467,27 @@ class Pipeline:
             following = specs[index + 1] if index + 1 < len(specs) else None
             next_shot = shots[following.scene_id] if following else None
             shot = shots[sid]
-            reference = following or specs[index - 1]
+            reference = following or (specs[index - 1] if index else spec)
             try:
                 frame = hyper.reference_frame(project, starts[reference.scene_id] +
                                               max(0, reference.duration_sec - 0.45))
             except (OSError, StopIteration, hyper.HyperError, subprocess.TimeoutExpired) as exc:
                 log.warning("장면 %s 삽화 참조 추출 실패 (%s)", sid, type(exc).__name__)
-                continue
+                frame = b""
             brief = {
-                **shot.illustration.model_dump(),
+                **shot.illustration.model_dump(include={"subject", "focal_detail", "continuity"}),
                 "message": shot.relation.statement,
                 "narration": script[sid].narration,
                 "previous_end": prev.build[-1].what if prev and prev.build else "",
                 "next_start": next_shot.build[0].what if next_shot and next_shot.build else "",
                 "carry_to_next": next_shot.carry if next_shot else "",
                 "html_overlays": shot.on_screen,
+                "svg_objects": [motion.model_dump() for motion in spec.object_motions],
             }
             text = illustration.build_prompt(brief, *hyper.illustration_style(spec))
+            references = illustration.reference_paths(shot.illustration.reference_ids)
+            generate = partial(self.llm.generate_illustration,
+                               style_references=tuple(path.read_bytes() for path in references))
             illustration.generate_once(job, sid, limit, model, text, frame, generate)
 
     def _html_video(self, job: Job, quality: str, out: Path) -> Path:

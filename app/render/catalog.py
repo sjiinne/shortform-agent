@@ -43,6 +43,27 @@ CATALOG: dict[str, dict] = {
                      "coords: 선택 bool(점마다 숫자 좌표 [x, y, …]를 함께 표시)} "
                      "(뜻 지도: 글마다 뜻에 따라 좌표가 정해지고, 뜻이 비슷한 글끼리 가까이 놓인다. 질문 점에서 가까운 글을 찾는다. "
                      "관계 설명용은 모든 point에 x,y 대신 group: near 또는 far를 지정한다. query 좌표도 자동 배치한다. 실제 좌표 설명에는 x,y를 쓴다) | "
+                     "meter{label: 1~12자, maximum: 양의 정수, levels: 0~maximum 수치 1~5개, unit: 선택 1~4자, mode: bar(기본)|cells} "
+                     "(비율은 연속 막대, 셀 수가 의미 있는 1~12개의 개별 자원은 cells. 수치는 승인된 대본·자료의 값만 사용) | "
+                     "compare{left,right: 비교 대상 각각 1~8자, rows:[{label,left,right}] 1~3개, 각 1~9자, mode: table(기본)|spotlight} "
+                     "(공통 기준을 한 번에 보거나, 내레이션의 현재 비교 기준만 크게 표시) | "
+                     "trace{parts:[구간 이름] 2~5개, 각 1~8자, mode: 선택 cards(기본)|document|track} "
+                     "(카드, 한 문서, 또는 한 시간축 위에서 처리한 구간과 건너뛴 구간 표시) | "
+                     "surface{items:[{label: 1~7자, shape: message|document|card}] 1~4개} (책상 상판에 자료가 올라옴) | "
+                     "tree{nodes:[{label: 1~7자, parent: 앞 노드의 번호}], mode: 선택 branches(기본)|outline} "
+                     "(2~6개, 루트 0번은 parent 생략, 최대 3층. 가지를 한눈에 비교하거나 들여쓰기로 경로를 읽음) | "
+                     "layers{layers:[층 이름 1~10자], mode: 선택 stack(기본)|nested} "
+                     "(2~4개. 층을 위아래로 쌓거나, 실제로 서로 감싼 층을 바깥부터 안으로 표시) | "
+                     "exchange{sender,receiver,request,result: 각 1~8자, mode: 선택 lanes(기본)|vertical} "
+                     "(요청·응답 카드 왕복. 좌우 주체와 가로 레인, 또는 위아래 주체 사이의 세로 레인) | "
+                     "select{options:[후보 이름 1~7자] 2~4개, destination: 1~8자, mode: 선택 move(기본)|spotlight} "
+                     "(고른 카드가 목적지로 이동하거나, 이동 없이 후보 줄에서 두드러짐. spotlight에서는 destination 생략 가능) | "
+                     "parts{whole: 1~10자, parts:[조각 이름 1~6자] 2~4개, mode: 선택 strip(기본)|pages} "
+                     "(가로 블록이나 위아래 문서 구간으로 분리하고 필요하면 다시 합침) | "
+                     "branch{condition: 1~14자, paths:[두 경로 이름] 각 1~12자, mode: fork(기본)|gate} "
+                     "(둘 중 선택한 가지 강조, 또는 움직이는 표시가 실제로 한 경로를 통과) | "
+                     "region{label: 영역 이름 1~12자, capacity: 슬롯 수 1~4, items:[{id,label: 1~8자}] 1~6개, mode: column(기본)|tray} "
+                     "(세로 목록과 가로 트레이 중 선택. 카드는 insert 전까지 숨김) | "
                      "board{layout: row|column|grid|ring, items:[{id, label: 8자 이내, icon: 선택}] 1~6개, "
                      "groups: 선택 [{label: 8자 이내, ids:[item id]}] 2개까지, links: 선택 [{from, to, label: 6자 이내 선택}] 6개까지} "
                      "(범용 무대: 카드, 점선 묶음 상자, 화살표. 전용 무대가 없는 관계에만 쓴다. "
@@ -71,7 +92,26 @@ CATALOG: dict[str, dict] = {
             "show": {"index": "chat: 몇 번째 말풍선", "id": "board: 카드 하나 등장(묶음 안 카드면 묶음 상자도 함께)"},
             "show_all": {"_": "board: 카드 전부 차례로 등장"}, "group": {"index": "board: 묶음 상자 등장"},
             "link": {"index": "board: links의 몇 번째 화살표가 뻗음(두 카드를 먼저 보여 준 뒤)"},
-            "keyword": {"text": "모든 무대: 핵심어(6자 이내)를 무대 가운데 크게 띄웠다가 무대 위쪽 작은 칩으로 남긴다. "
+            "level": {"index": "meter: levels의 수치 번호(0부터)"},
+            "compare_row": {"index": "compare: 양쪽에서 함께 강조할 기준 번호(0부터)"},
+            "place_item": {"index": "surface: 상판에 놓을 자료 번호(0부터)"},
+            "show_units": {"_": "surface: 놓인 자료 아래에 단위를 도식으로 표시(숫자 없음)"},
+            "reveal_node": {"index": "tree: 부모가 보이는 자식 번호(1부터), 연결선과 함께 펼침"},
+            "reveal_layer": {"index": "layers: 위에서부터 세는 층 번호(0부터)"},
+            "send_request": {"_": "exchange: 요청 카드가 왼쪽에서 오른쪽으로 이동"},
+            "return_result": {"_": "exchange: 요청 뒤에 결과 카드가 오른쪽에서 왼쪽으로 이동"},
+            "show_candidates": {"_": "select: 후보 카드들을 한 장씩 펼침"},
+            "move_choice": {"index": "select: 0부터 고를 후보 번호. 먼저 후보를 펼치고, spotlight에서는 제자리 강조"},
+            "separate": {"_": "parts: 한 덩어리를 서로 떨어진 조각으로 분리"},
+            "rejoin": {"_": "parts: 분리된 조각이 이동해 다시 한 덩어리가 됨"},
+            "visit": {"index": "trace: 읽거나 처리한 구간 번호(0부터)"},
+            "skip": {"index": "trace: 건너뛴 구간 번호(0부터)"},
+            "choose_path": {"index": "branch: 선택 경로 0 또는 1"},
+            "insert": {"id": "들어오는 카드 ID", "slot": "region에서만 0부터 세는 빈 슬롯 번호"},
+            "remove": {"id": "빠지는 카드 ID"},
+            "replace": {"id": "화면에서 빠질 카드 ID", "with": "같은 자리에 들어올 숨겨진 카드 ID"},
+            "transfer": {"id": "이동해 사라질 출발 카드 ID", "to": "도착 후 반응하는 카드 ID (board)"},
+            "keyword": {"text": "모든 무대: 핵심어(한글 폭 기준 14자 이내)를 무대 가운데 크게 띄웠다가 무대 위쪽 작은 칩으로 남긴다. "
                                 "개념 이름처럼 꼭 기억할 말을 처음 말하는 순간에만, 영상에서 1~2번"},
         },
     },
@@ -195,7 +235,30 @@ CHAPTER_KINDS = {
     "fill": {"sentence", "options", "pick"},
     "split": {"sentence", "split", "build", "count", "highlight", "alt"},
     "map": {"map", "place", "places", "query", "near", "far", "cluster"},
-    "board": {"show", "show_all", "group", "link", "highlight", "cross", "check"},
+    "region": {"insert", "remove", "replace"},
+    "meter": {"level"},
+    "compare": {"compare_row"},
+    "trace": {"visit", "skip"},
+    "surface": {"place_item", "show_units"},
+    "tree": {"reveal_node"},
+    "layers": {"reveal_layer"},
+    "exchange": {"send_request", "return_result"},
+    "select": {"show_candidates", "move_choice"},
+    "parts": {"separate", "rejoin"},
+    "branch": {"choose_path"},
+    "board": {"show", "show_all", "group", "link", "highlight", "cross", "check", "insert", "remove", "replace", "transfer"},
+}
+CHAPTER_MODES = {
+    "meter": ("bar", "cells"),
+    "compare": ("table", "spotlight"),
+    "trace": ("cards", "document", "track"),
+    "branch": ("fork", "gate"),
+    "region": ("column", "tray"),
+    "tree": ("branches", "outline"),
+    "layers": ("stack", "nested"),
+    "exchange": ("lanes", "vertical"),
+    "select": ("move", "spotlight"),
+    "parts": ("strip", "pages"),
 }
 # 전용 장 무대가 없는 관계를 그리는 범용 무대. 쓰일 때마다 기록해 다음에 만들 전용 무대를 정한다
 FALLBACK_LAYOUT = "Chapter:board"
@@ -206,29 +269,35 @@ FALLBACK_LAYOUT = "Chapter:board"
 # planned: 이 관계에 가장 맞지만 아직 만들지 않은 구도(HTML 렌더러에서 추가 예정). 그전에는 layouts로 대체.
 RELATIONS: dict[str, dict] = {
     "intro": {"desc": "소개·정의: 한 대상과 그 특징", "example": "RAG는 자료를 찾아 읽고 답하게 하는 방법",
-              "layouts": ["IconStage:focus", "TitleCard", "Chapter:steps"]},
+              "layouts": ["IconStage:focus", "TitleCard", "Chapter:steps", "Chapter:region"]},
     "transfer": {"desc": "전달·작용: A가 B에게 무언가를 주거나 B를 다룬다", "example": "AI가 자료를 찾아 읽는다",
-                 "layouts": ["IconStage:pipeline", "Chapter:blocked", "Chapter:search", "Chapter:attach", "Chapter:answer"], "planned": "transfer"},
+                 "layouts": ["IconStage:pipeline", "Chapter:blocked", "Chapter:search", "Chapter:attach", "Chapter:answer", "Chapter:exchange", "Chapter:board"]},
     "sequence": {"desc": "흐름·순서: 세 단계 이상이 차례로 이어진다", "example": "나눠 넣고 → 꺼내 건네고 → 답한다",
-                 "layouts": ["FlowDiagram", "IconStage:pipeline", "Chapter:steps", "Chapter:split"]},
+                 "layouts": ["FlowDiagram", "IconStage:pipeline", "Chapter:steps", "Chapter:split", "Chapter:trace"]},
     "change": {"desc": "변화: 같은 대상이 전에서 후로 바뀐다", "example": "닫힌 책이 펼친 책이 된다",
-               "layouts": ["IconStage:before_after", "Chapter:board"]},
+               "layouts": ["IconStage:before_after", "Chapter:board", "Chapter:region", "Chapter:trace", "Chapter:meter"]},
     "correction": {"desc": "정정: A가 아니라 B다 (오해 바로잡기)", "example": "외우는 게 아니라 찾아 읽는다",
                    "layouts": ["IconStage:before_after", "Chapter:myth"], "planned": "contrast"},
     "compare": {"desc": "비교: 두 대상을 같은 기준 여러 개로 나란히 견준다", "example": "오픈북은 내가, RAG는 검색기가 찾는다",
-                "layouts": ["Compare", "Chapter:board"]},
+                "layouts": ["Compare", "Chapter:board", "Chapter:compare"]},
     "composition": {"desc": "중심과 구성: 하나의 중심이 여러 요소를 거느리거나 쓴다", "example": "에이전트가 검색·계산·메일 도구를 쓴다",
-                    "layouts": ["IconStage:hub", "Chapter:board"]},
+                    "layouts": ["IconStage:hub", "Chapter:board", "Chapter:surface", "Chapter:layers"]},
+    "hierarchy": {"desc": "계층: 루트에서 상위 항목과 그 아래 자식 항목이 이어진다",
+                  "example": "폴더 안에 하위 폴더가 있고 그 아래에 문서가 있다", "layouts": ["Chapter:tree"]},
     "cycle": {"desc": "반복: 단계들이 고리처럼 다시 처음으로 돌아간다", "example": "생각 → 행동 → 확인 → 다시 생각",
               "layouts": ["FlowDiagram", "Chapter:board"], "planned": "cycle"},
     "containment": {"desc": "포함: A 안에 B들이 들어간다, 담을 수 있는 양이 정해져 있다", "example": "컨텍스트 창 안에 토큰이 들어간다",
-                    "layouts": ["IconStage:focus", "Chapter:board"], "planned": "container"},
+                    "layouts": ["IconStage:focus", "Chapter:board", "Chapter:region", "Chapter:surface"]},
     "quantity": {"desc": "양·한계: 많고 적음, 줄어듦, 0이 되지 않음", "example": "실수가 줄지만 사라지진 않는다",
-                 "layouts": ["IconStage:focus", "Chapter:split"], "planned": "gauge"},
+                 "layouts": ["IconStage:focus", "Chapter:split", "Chapter:region", "Chapter:meter"]},
     "decomposition": {"desc": "분해: 하나가 작은 조각들로 쪼개진다", "example": "문장이 토큰으로 쪼개진다",
-                      "layouts": ["TokenSplit", "Chapter:steps", "Chapter:split"]},
+                      "layouts": ["TokenSplit", "Chapter:steps", "Chapter:split", "Chapter:parts"]},
     "selection": {"desc": "고르기: 여러 후보 중 가장 그럴듯한 하나를 고른다", "example": "AI가 빈칸에 가장 그럴듯한 다음 말을 고른다",
-                  "layouts": ["Chapter:fill"], "planned": "fill"},
+                  "layouts": ["Chapter:fill", "Chapter:branch", "Chapter:select"]},
+    "conditional": {"desc": "조건 분기: 같은 입력이 조건에 따라 다른 경로로 간다",
+                    "example": "결과가 있으면 사용하고 없으면 다시 조회한다", "layouts": ["Chapter:branch"]},
+    "coverage": {"desc": "읽기·처리 범위: 전체 순서에서 실제로 처리되거나 누락된 구간이 드러난다",
+                 "example": "처음과 끝을 읽고 가운데를 건너뛴다", "layouts": ["Chapter:trace", "Chapter:region"]},
     "similarity": {"desc": "유사성: 뜻이 비슷할수록 가깝다", "example": "강아지와 고양이는 가깝고 자동차는 멀다",
                    "layouts": ["MeaningMap", "Chapter:map"]},
     "dialogue": {"desc": "예시 대화: 사람과 AI가 실제로 주고받는 말", "example": "휴가 규정을 물었더니 지어냈다",
@@ -305,7 +374,9 @@ def _check_relation(spec: SceneSpec, narration: str, err) -> None:
         labels = [(side, (p.get(side) or {}).get("label", "")) for side in ("left", "right")]
     elif spec.template == "Chapter":
         st = p.get("stage") or {}
-        labels = [(k, (st.get(k) or {}).get("label", "")) for k in ("from", "to", "wrong", "right")]
+        fields = {"blocked": ("from", "to"), "myth": ("wrong", "right")}.get(st.get("kind"), ())
+        labels = [(key, value.get("label", "")) for key in fields
+                  if isinstance(value := st.get(key), dict)]
     for i, lab in labels:
         if lab and not _related(lab, narration):
             err(f"'{i}'의 라벨 '{lab}'은 이 장면 내레이션에 나오지 않습니다. 말하지 않는 대상은 화면에서 빼거나, "
@@ -355,6 +426,10 @@ def _num(v) -> bool:
 
 
 # ---------- 템플릿별 파라미터 검사 ----------
+def _chapter_label(value, limit: int) -> bool:
+    return isinstance(value, str) and bool(value.strip()) and _width(value) <= limit
+
+
 def _check_params(t: str, p: dict, err) -> None:
     def short(key, n, required=False, obj=p):
         v = obj.get(key)
@@ -429,6 +504,9 @@ def _check_params(t: str, p: dict, err) -> None:
             err("step은 1~3")
         st = p.get("stage") or {}
         kind = st.get("kind")
+        modes = CHAPTER_MODES.get(kind)
+        if modes and st.get("mode", modes[0]) not in modes:
+            err(f"{kind}: mode는 {' 또는 '.join(modes)}")
         if kind not in CHAPTER_KINDS:
             err(f"stage.kind '{kind}'가 없습니다. {sorted(CHAPTER_KINDS)} 중 하나")
         elif kind == "chat":
@@ -488,6 +566,88 @@ def _check_params(t: str, p: dict, err) -> None:
                 for v in ok[i + 1:]:
                     if abs(u["x"] - v["x"]) < 0.55 and abs(u["y"] - v["y"]) < 0.3:
                         err(f"map: '{u.get('label')}'와 '{v.get('label')}'가 너무 가까워 이름표가 겹칩니다(x 0.55, y 0.3 이상 떨어뜨리기)")
+        elif kind == "meter":
+            maximum, levels = st.get("maximum"), st.get("levels")
+            if not _chapter_label(st.get("label"), 12):
+                err("meter: label은 1~12자")
+            if st.get("unit") and not _chapter_label(st["unit"], 4):
+                err("meter: unit은 4자 이내")
+            if type(maximum) is not int or not 0 < maximum <= 9999:
+                err("meter: maximum은 1~9999 정수")
+            elif (not isinstance(levels, list) or not 1 <= len(levels) <= 5
+                  or any(type(value) is not int or not 0 <= value <= maximum for value in levels)):
+                err("meter: levels는 0~maximum 정수 1~5개")
+            if st.get("mode") == "cells" and type(maximum) is int and maximum > 12:
+                err("meter: cells의 maximum은 1~12")
+        elif kind == "compare":
+            rows = st.get("rows")
+            if not all(_chapter_label(st.get(side), 8) for side in ("left", "right")):
+                err("compare: left, right는 각각 1~8자")
+            if (not isinstance(rows, list) or not 1 <= len(rows) <= 3
+                    or any(not isinstance(row, dict) or not all(_chapter_label(row.get(k), 9)
+                           for k in ("label", "left", "right")) for row in rows)):
+                err("compare: rows는 label, left, right가 각각 1~9자인 행 1~3개")
+        elif kind == "surface":
+            items = st.get("items")
+            if (not isinstance(items, list) or not 1 <= len(items) <= 4
+                    or any(not isinstance(item, dict) or not _chapter_label(item.get("label"), 7)
+                           or item.get("shape") not in ("message", "document", "card") for item in items)):
+                err("surface: items 1~4개, label 1~7자 및 shape는 message, document, card 중 하나")
+        elif kind == "tree":
+            nodes = st.get("nodes")
+            if not isinstance(nodes, list) or not 2 <= len(nodes) <= 6:
+                err("tree: nodes는 2~6개")
+                return
+            depths = [0]
+            for index, node in enumerate(nodes):
+                if not isinstance(node, dict) or not _chapter_label(node.get("label"), 7):
+                    err("tree: 각 node의 label은 1~7자")
+                    return
+                parent = node.get("parent")
+                if index == 0:
+                    if parent is not None:
+                        err("tree: 루트에는 parent를 쓰지 않습니다")
+                elif type(parent) is not int or not 0 <= parent < index:
+                    err("tree: parent는 앞에 있는 노드의 번호여야 합니다")
+                    return
+                else:
+                    depths.append(depths[parent] + 1)
+            if max(depths) > 2:
+                err("tree: 루트를 포함해 최대 3층")
+        elif kind in {"layers", "select", "parts"}:
+            field, width, extra = {"layers": ("layers", 10, None),
+                                   "select": ("options", 7, ("destination", 8)),
+                                   "parts": ("parts", 6, ("whole", 10))}[kind]
+            values = st.get(field)
+            if (not isinstance(values, list) or not 2 <= len(values) <= 4
+                    or not all(_chapter_label(value, width) for value in values)):
+                err(f"{kind}: {field}는 각 1~{width}자, 2~4개")
+            optional_destination = kind == "select" and st.get("mode") == "spotlight" and "destination" not in st
+            if extra and not optional_destination and not _chapter_label(st.get(extra[0]), extra[1]):
+                err(f"{kind}: {extra[0]}는 1~{extra[1]}자")
+        elif kind == "exchange":
+            if not all(_chapter_label(st.get(key), 8) for key in ("sender", "receiver", "request", "result")):
+                err("exchange: sender, receiver, request, result는 각각 1~8자")
+        elif kind in {"trace", "branch"}:
+            trace = kind == "trace"
+            labels = st.get("parts" if trace else "paths")
+            if (not isinstance(labels, list) or not 2 <= len(labels) <= (5 if trace else 2)
+                    or any(not _chapter_label(label, 8 if trace else 12) for label in labels)):
+                err("trace: parts는 1~8자 구간 2~5개" if trace else "branch: paths는 1~12자 경로 2개")
+            if not trace and not _chapter_label(st.get("condition"), 14):
+                err("branch: condition은 1~14자")
+        elif kind == "region":
+            items = st.get("items") or []
+            ids = [item.get("id") for item in items]
+            if type(st.get("capacity")) is not int or not 1 <= st["capacity"] <= 4:
+                err("region: capacity는 1~4 사이의 슬롯 수")
+            if not st.get("label") or _width(st["label"]) > 12:
+                err("region: label은 1~12자")
+            if (not 1 <= len(ids) <= 6 or not all(isinstance(i, str) and i for i in ids)
+                    or len(set(ids)) != len(ids)):
+                err("region: items 1~6개, id는 비어 있지 않고 서로 달라야 합니다")
+            if any(not item.get("label") or _width(item["label"]) > 8 for item in items):
+                err("region: 카드 label은 1~8자")
         elif kind == "board":
             items, groups, links = st.get("items") or [], st.get("groups") or [], st.get("links") or []
             ids = [x.get("id") for x in items]
@@ -560,16 +720,87 @@ def _check_params(t: str, p: dict, err) -> None:
 
 
 # ---------- 비트(동작) 검사: 상태를 따라가며 ----------
-def _check_beat(t: str, p: dict, b, state: dict, err) -> None:
+def _check_card_motion(kind: str, st: dict, action: str, args: dict, state: dict, err) -> None:
+    ids = {item.get("id") for item in st.get("items") or []}
+    shown = state.setdefault("shown", set())
+    slots = state.setdefault("slots", {})
+    item = args.get("id")
+    if not isinstance(item, str) or item not in ids:
+        err(f"{kind}: {action}의 id '{item}'가 items에 없습니다")
+        return
+    if action == "insert":
+        if item in shown:
+            err(f"{kind}: '{item}' 카드가 이미 화면에 있습니다")
+            return
+        if kind == "region":
+            slot = args.get("slot")
+            capacity = st.get("capacity")
+            if type(slot) is not int or type(capacity) is not int or not 0 <= slot < capacity:
+                err("region: insert의 slot은 capacity보다 작은 0부터의 번호")
+                return
+            if slot in slots.values():
+                err(f"region: 이미 찬 슬롯 {slot}에는 replace를 사용하세요")
+                return
+            slots[item] = slot
+        shown.add(item)
+        return
+    if item not in shown:
+        err(f"{kind}: 화면에 없는 카드 '{item}'를 {action}할 수 없습니다")
+        return
+    if action in {"replace", "transfer"}:
+        other = args.get("with" if action == "replace" else "to")
+        if (not isinstance(other, str) or other not in ids or other == item
+                or (other in shown) == (action == "replace")):
+            err(f"{kind}: {action}의 대상은 {'숨겨진 카드' if action == 'replace' else '보이는 다른 카드'}여야 합니다")
+            return
+        if action == "replace":
+            shown.add(other)
+            if kind == "region":
+                slots[other] = slots[item]
+    shown.remove(item)
+    slots.pop(item, None)
+
+
+def _check_reusable_stage(kind: str, stage: dict, action: str, args: dict, state: dict, err) -> None:
+    shown = state.setdefault("revealed", {0} if kind == "tree" else set())
+    field = {"reveal_node": "nodes", "reveal_layer": "layers", "move_choice": "options"}.get(action)
+    if field:
+        values, index = stage.get(field), args.get("index")
+        if not isinstance(values, list) or type(index) is not int or not 0 <= index < len(values):
+            err(f"{kind}: {action}의 index가 {field} 범위를 벗어났습니다")
+            return
+        if action == "reveal_node" and index != 0:
+            node = values[index]
+            parent = node.get("parent") if isinstance(node, dict) else None
+            if type(parent) is not int or parent not in shown:
+                err("tree: 자식 노드의 부모를 먼저 보여 주세요")
+                return
+        if index in shown:
+            err(f"{kind}: 이미 표시한 번호 {index}입니다")
+            return
+        shown.add(index)
+    prerequisite = {"return_result": "send_request", "move_choice": "show_candidates", "rejoin": "separate"}.get(action)
+    done = state.setdefault("stage_actions", set())
+    if prerequisite and prerequisite not in done:
+        err(f"{kind}: {action} 전에 {prerequisite}을 먼저 쓰세요")
+    elif action in done and not action.startswith("reveal_"):
+        err(f"{kind}: {action}은 한 번만 쓰세요")
+    else:
+        done.add(action)
+
+
+def _check_beat(t: str, p: dict, b, state: dict, err, *, storyboard: bool = False) -> None:
     a = b.action
     args = b.args
     if a == "caption":
         err("caption 동작은 없앴습니다(자막과 겹칩니다). 핵심 단어는 highlight나 focus로 짚으세요")
     if t == "Chapter":
         kind = (p.get("stage") or {}).get("kind")
+        if a == "motion":
+            return
         if a == "keyword":
-            if not args.get("text") or _width(args["text"]) > 6:
-                err("keyword: text는 1~6자")
+            if not args.get("text") or _width(args["text"]) > 14:
+                err("keyword: text는 한글 폭 기준 1~14자")
             return
         if kind in CHAPTER_KINDS and a not in CHAPTER_KINDS[kind]:
             err(f"stage.kind {kind}에서 쓸 수 있는 동작은 {sorted(CHAPTER_KINDS[kind])}입니다 ('{a}' 불가)")
@@ -579,6 +810,45 @@ def _check_beat(t: str, p: dict, b, state: dict, err) -> None:
                 and kind in ("chat", "steps", "fill", "split", "map") \
                 and not (isinstance(args.get("index"), int) and 0 <= args["index"] < n):
             err(f"{a}: index는 0~{n - 1}")
+        if kind == "surface":
+            placed = state.setdefault("surface_placed", set())
+            if a == "place_item":
+                items = (p.get("stage") or {}).get("items")
+                index = args.get("index")
+                if type(index) is not int or not isinstance(items, list) or not 0 <= index < len(items):
+                    err("surface: place_item의 index가 items 범위를 벗어났습니다")
+                elif index in placed:
+                    err("surface: 같은 자료를 두 번 놓을 수 없습니다")
+                else:
+                    placed.add(index)
+            elif a == "show_units" and not placed:
+                err("surface: show_units 전에 자료를 하나 이상 놓으세요")
+            return
+        if kind in {"tree", "layers", "exchange", "select", "parts"}:
+            if a in CHAPTER_KINDS[kind]:
+                _check_reusable_stage(kind, p["stage"], a, args, state, err)
+            return
+        indexed = {"meter": "levels", "compare": "rows", "trace": "parts", "branch": "paths"}
+        if kind in indexed and a in CHAPTER_KINDS[kind]:
+            stage = p["stage"]
+            values = stage.get(indexed[kind])
+            index = args.get("index")
+            if not isinstance(values, list) or type(index) is not int or not 0 <= index < len(values):
+                err(f"{kind}: {a}의 index가 {indexed[kind]} 범위를 벗어났습니다")
+            elif storyboard and kind in {"meter", "compare", "branch"}:
+                current = values[index] if kind == "meter" else index
+                if "displayed_state" in state and state["displayed_state"] == current:
+                    err(f"{a}: '{b.at_word}'의 비트는 이미 표시 중인 상태입니다. 실제로 달라지는 순간만 남기세요")
+                state["displayed_state"] = current
+                if kind == "meter" and b.at_word:
+                    maximum = str(stage.get("maximum"))
+                    spoken = re.findall(r"(?<![\d.])\d+(?![\d.])", b.at_word.replace(",", ""))
+                    if maximum in spoken and str(current) not in spoken:
+                        err(f"level: '{b.at_word}'는 전체 용량을 말합니다. 사용량 {current}을 말하는 낱말에 맞추세요")
+            return
+        if kind in {"board", "region"} and a in {"insert", "remove", "replace", "transfer"}:
+            _check_card_motion(kind, p.get("stage") or {}, a, args, state, err)
+            return
         if kind == "board":
             st = p.get("stage") or {}
             ids = {x.get("id") for x in st.get("items") or []}
@@ -588,10 +858,10 @@ def _check_beat(t: str, p: dict, b, state: dict, err) -> None:
                     err(f"board: {a}의 id '{args.get('id')}'가 items에 없습니다")
                 elif a == "show":
                     shown.add(args["id"])
-                elif args["id"] not in shown and not state.get("all"):
+                elif args["id"] not in shown:
                     err(f"board: {a} 전에 '{args['id']}' 카드를 show 하세요")
             if a == "show_all":
-                state["all"] = True
+                shown.update(ids)
             if a == "group" and not (isinstance(args.get("index"), int) and 0 <= args["index"] < len(st.get("groups") or [])):
                 err("board: group index가 groups 범위를 벗어났습니다")
             if a == "link":
@@ -599,7 +869,7 @@ def _check_beat(t: str, p: dict, b, state: dict, err) -> None:
                 k = args.get("index")
                 if not (isinstance(k, int) and 0 <= k < len(links)):
                     err("board: link index가 links 범위를 벗어났습니다")
-                elif not state.get("all") and not {links[k].get("from"), links[k].get("to")} <= shown:
+                elif not {links[k].get("from"), links[k].get("to")} <= shown:
                     err(f"board: link {k} 전에 두 카드를 show 하세요")
         if kind == "map":
             st = p.get("stage") or {}
@@ -767,7 +1037,8 @@ def shot_to_spec(shot, duration: float = 0.0) -> SceneSpec:
             _place_map_groups(stage)
     beats = [Beat(at_word=b.at_word, action=b.action, args=b.args) for b in shot.build]
     return SceneSpec(scene_id=shot.scene_id, duration_sec=duration, template=template, params=params,
-                     beats=beats, relation=shot.relation)
+                     beats=beats, relation=shot.relation,
+                     object_motions=shot.object_motions if template == "Chapter" else [])
 
 
 def validate_shot(shot, narration: str, html: bool = False) -> list[str]:
@@ -800,13 +1071,21 @@ def validate_shot(shot, narration: str, html: bool = False) -> list[str]:
     for e in shot.on_screen:
         if not _related(e, narration):
             err(f"'{e}'는 이 장면 내레이션에 없습니다. 말하지 않는 대상은 화면에 넣지 않습니다")
+    if shot.object_motions and not html:
+        err("object_motions는 Chapter에서만 사용할 수 있습니다")
+    for motion in shot.object_motions:
+        if motion.beat_index is not None and motion.beat_index >= len(shot.build):
+            err(f"'{motion.name}'의 beat_index는 실제 build 항목을 가리켜야 합니다")
+        if motion.start == motion.end and motion.starts_visible and motion.end_scale == 1:
+            err(f"'{motion.name}'의 이동, 크기 또는 등장 상태 중 하나는 바뀌어야 합니다")
     if len(shot.build) > 5:
         err("build는 5개까지")
-    errs += [e.replace(f"장면 {sid} ", f"콘티 {sid} ") for e in validate_spec(shot_to_spec(shot), narration)]
+    errs += [e.replace(f"장면 {sid} ", f"콘티 {sid} ")
+             for e in validate_spec(shot_to_spec(shot), narration, storyboard=True)]
     return errs
 
 
-def validate_spec(spec: SceneSpec, narration: str) -> list[str]:
+def validate_spec(spec: SceneSpec, narration: str, *, storyboard: bool = False) -> list[str]:
     errs: list[str] = []
     sid = spec.scene_id
     entry = CATALOG.get(spec.template)
@@ -826,6 +1105,18 @@ def validate_spec(spec: SceneSpec, narration: str) -> list[str]:
 
     _check_relation(spec, narration, err)
 
+    stage = spec.params.get("stage")
+    if spec.template == "Chapter" and isinstance(stage, dict) and stage.get("kind") == "meter":
+        levels = stage.get("levels")
+        if isinstance(levels, list):
+            stated = set(re.findall(r"(?<![\d.])\d+(?![\d.])", narration.replace(",", "")))
+            maximum = stage.get("maximum")
+            required = {str(level) for level in levels if type(level) is int}
+            if type(maximum) is int and not (maximum == 100 and stage.get("unit") == "%"):
+                required.add(str(maximum))
+            if missing := sorted(required - stated):
+                err(f"meter: 이 장 내레이션에 근거가 없는 수치 {', '.join(missing)}. 숫자 없는 구도를 쓰세요")
+
     words = narration.split()
     cursor = 0
     state: dict = {}
@@ -844,7 +1135,7 @@ def validate_spec(spec: SceneSpec, narration: str) -> list[str]:
             else:
                 cursor = idx + 1
         try:
-            _check_beat(spec.template, spec.params, b, state, err)
+            _check_beat(spec.template, spec.params, b, state, err, storyboard=storyboard)
         except (AttributeError, TypeError, KeyError) as e:
             err(f"'{b.action}' 인자 형식이 잘못됐습니다: {e!r}")
     return errs

@@ -1,0 +1,139 @@
+<template>
+  <style>
+  #c1-root { position: absolute; inset: 0; font-family: 'Pretendard', sans-serif; color: #1D2130; word-break: keep-all; }
+  #c1-stage { position: absolute; inset: 0; }
+  #c1-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  </style>
+  <div id="c1-root" data-composition-id="c1" data-width="1080" data-height="1920">
+    <div id="c1-stage">
+      <svg id="c1-svg" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <filter id="c1-blurf"><feGaussianBlur stdDeviation="0"/></filter>
+        </defs>
+
+        <!-- 무대 그룹 (전체 확대/사라짐) -->
+        <g id="c1-stageG" style="transform-origin:50% 55%; transform-box:view-box;">
+
+          <!-- 1. 질문 말풍선 -->
+          <g id="c1-q" style="transform-box:fill-box; transform-origin:50% 50%;">
+            <path d="M300 280 H940 Q952 280 952 292 V376 Q952 388 940 388 H700 L752 412 L728 388 H312 Q300 388 300 376 V292 Q300 280 312 280 Z" fill="#2B2F3D" style="transform:translate(0,0)"/>
+            <text x="626" y="346" text-anchor="middle" font-family="Pretendard" font-weight="700" font-size="44" fill="#FFFEFA">우리 회사 휴가 규정 알려 줘</text>
+          </g>
+
+          <!-- 2. AI 답 말풍선 -->
+          <g id="c1-a" style="transform-box:fill-box; transform-origin:50% 50%;">
+            <rect x="100" y="440" width="600" height="120" rx="24" fill="#FFFEFA"/>
+            <path d="M160 560 L190 590 L200 558 Z" fill="#FFFEFA"/>
+            <text x="400" y="514" text-anchor="middle" font-family="Pretendard" font-weight="700" font-size="44" fill="#1D2130">보통 연차는 15일이에요!</text>
+          </g>
+          <!-- X 도장 -->
+          <g id="c1-stamp" style="transform-box:fill-box; transform-origin:50% 50%;">
+            <circle cx="650" cy="452" r="48" fill="#E2505A"/>
+            <path d="M628 430 L672 474 M672 430 L628 474" stroke="#FFFEFA" stroke-width="12" stroke-linecap="round"/>
+          </g>
+
+          <!-- 3. 책장 -->
+          <!-- 받침 -->
+          <rect id="c1-base" x="100" y="1200" width="840" height="40" rx="8" fill="#CFC5B3" style="transform-box:fill-box; transform-origin:0% 50%;"/>
+          <!-- 틀 -->
+          <rect id="c1-frame" x="107" y="647" width="826" height="586" rx="18" fill="none" stroke="#B9A88C" stroke-width="14" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/>
+
+          <!-- 책 4권 (바닥 y 1200) -->
+          <g id="c1-b1" style="transform-box:fill-box;">
+            <rect x="122" y="800" width="150" height="400" rx="10" fill="#D9875E"/>
+            <rect x="134" y="822" width="126" height="10" rx="5" fill="#FFFEFA" opacity=".6"/>
+            <rect x="134" y="840" width="126" height="10" rx="5" fill="#FFFEFA" opacity=".6"/>
+            <text id="c1-l1" x="197" y="935" text-anchor="middle" font-family="Pretendard" font-weight="800" font-size="40" fill="#FFFEFA" opacity="0">뉴스</text>
+          </g>
+          <g id="c1-b2" style="transform-box:fill-box;">
+            <rect x="286" y="740" width="150" height="460" rx="10" fill="#8DBDB3"/>
+            <rect x="298" y="762" width="126" height="10" rx="5" fill="#FFFEFA" opacity=".6"/>
+            <rect x="298" y="780" width="126" height="10" rx="5" fill="#FFFEFA" opacity=".6"/>
+            <text id="c1-l2" x="361" y="885" text-anchor="middle" font-family="Pretendard" font-weight="800" font-size="40" fill="#1D2130" opacity="0">위키</text>
+            <text id="c1-l2b" x="361" y="932" text-anchor="middle" font-family="Pretendard" font-weight="800" font-size="40" fill="#1D2130" opacity="0">백과</text>
+          </g>
+          <g id="c1-b3" style="transform-box:fill-box;">
+            <rect x="450" y="780" width="150" height="420" rx="10" fill="#F6C453"/>
+            <rect x="462" y="802" width="126" height="10" rx="5" fill="#FFFEFA" opacity=".6"/>
+            <rect x="462" y="820" width="126" height="10" rx="5" fill="#FFFEFA" opacity=".6"/>
+            <text id="c1-l3" x="525" y="915" text-anchor="middle" font-family="Pretendard" font-weight="800" font-size="40" fill="#1D2130" opacity="0">소설</text>
+          </g>
+          <g id="c1-b4" style="transform-box:fill-box;">
+            <rect x="614" y="760" width="150" height="440" rx="10" fill="#2B2F3D"/>
+            <rect x="626" y="782" width="126" height="10" rx="5" fill="#FFFEFA" opacity=".6"/>
+            <rect x="626" y="800" width="126" height="10" rx="5" fill="#FFFEFA" opacity=".6"/>
+            <text id="c1-l4" x="689" y="905" text-anchor="middle" font-family="Pretendard" font-weight="800" font-size="40" fill="#FFFEFA" opacity="0">코드</text>
+          </g>
+
+          <!-- 5번째 빈칸 -->
+          <rect id="c1-empty" x="778" y="800" width="170" height="440" rx="12" fill="none" stroke="#E2505A" stroke-width="6" stroke-dasharray="18 12" pathLength="1" stroke-dashoffset="1"/>
+          <text id="c1-q2" x="863" y="1010" text-anchor="middle" font-family="Pretendard" font-weight="800" font-size="150" fill="#E2505A" style="transform-box:fill-box; transform-origin:50% 50%;">?</text>
+          <text id="c1-rule" x="863" y="1262" text-anchor="middle" font-family="Pretendard" font-weight="800" font-size="40" fill="#E2505A" opacity="0">휴가 규정</text>
+
+          <!-- 돋보기 -->
+          <g id="c1-lens" style="transform-box:fill-box; transform-origin:50% 50%;" opacity="0">
+            <circle cx="0" cy="0" r="30" fill="none" stroke="#1D2130" stroke-width="8"/>
+            <line x1="22" y1="22" x2="44" y2="44" stroke="#1D2130" stroke-width="10" stroke-linecap="round"/>
+          </g>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    // 0.30 질문 말풍선
+    tl.fromTo("#c1-q", { opacity: 0, y: 30, scale: 0.94, transformOrigin: "50% 50%" },
+      { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "back.out(1.6)" }, 0.30);
+
+    // 1.45 책장 틀 / 받침
+    tl.to("#c1-frame", { strokeDashoffset: 0, duration: 0.6, ease: "power2.out" }, 1.45);
+    tl.fromTo("#c1-base", { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: "power2.out" }, 1.45);
+
+    // 1.80~2.60 책 4권 솟아오름 + 이름표
+    const books = ["#c1-b1", "#c1-b2", "#c1-b3", "#c1-b4"];
+    const labels = ["#c1-l1", "#c1-l2", "#c1-l3", "#c1-l4"];
+    books.forEach((b, i) => {
+      const t = 1.80 + i * 0.12 * 2.6;
+      tl.fromTo(b, { y: 120, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, ease: "back.out(1.6)" }, 1.80 + i * 0.27);
+      tl.to(labels[i], { opacity: 1, duration: 0.2 }, 1.80 + i * 0.27 + 0.45);
+      if (i === 1) tl.to("#c1-l2b", { opacity: 1, duration: 0.2 }, 1.80 + i * 0.27 + 0.45);
+    });
+
+    // 2.95~3.45 돋보기 훑기, 다섯째 칸에 멈춤
+    tl.fromTo("#c1-lens", { x: 150, y: 560, opacity: 0 }, { opacity: 1, duration: 0.15 }, 2.95);
+    tl.to("#c1-lens", { x: 400, y: 560, duration: 0.12, ease: "none" }, 2.95);
+    tl.to("#c1-lens", { x: 620, y: 560, duration: 0.15, ease: "none" }, 3.10);
+    tl.to("#c1-lens", { x: 863, y: 560, duration: 0.2, ease: "power1.inOut" }, 3.28);
+
+    // 3.49 빈칸 점선 그려짐, ? 튕김 + 둥실
+    tl.to("#c1-empty", { strokeDashoffset: 0, duration: 0.5, ease: "power2.out" }, 3.49);
+    tl.fromTo("#c1-q2", { scale: 0, transformOrigin: "50% 50%" },
+      { scale: 1, duration: 0.6, ease: "back.out(2.4)" }, 3.49);
+    tl.fromTo("#c1-q2", { y: 0 }, { y: -10, duration: 1.2, ease: "sine.inOut", yoyo: true, repeat: 2 }, 4.10);
+
+    // 3.96 AI 답 말풍선 왼쪽에서 등장
+    tl.fromTo("#c1-a", { x: -160, opacity: 0 }, { x: 0, opacity: 1, duration: 0.5, ease: "back.out(1.6)" }, 3.96);
+
+    // 4.49 X 도장 + 말풍선 흔들림
+    tl.fromTo("#c1-stamp", { scale: 0, rotation: -20, transformOrigin: "50% 50%" },
+      { scale: 1, rotation: 0, duration: 0.45, ease: "back.out(2.4)" }, 4.49);
+    tl.to("#c1-a", { x: 8, duration: 0.07, ease: "none", repeat: 5, yoyo: true }, 4.49);
+    tl.to("#c1-a", { x: 0, duration: 0.05 }, 4.49 + 0.07 * 6);
+
+    // 5.45 이름표 페이드인 + 점선 깜빡
+    tl.fromTo("#c1-rule", { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4, ease: "power2.out" }, 5.45);
+    tl.to("#c1-empty", { opacity: 0.3, duration: 0.15, yoyo: true, repeat: 3, ease: "none" }, 5.45);
+
+    // 6.11 나머지 책 흐려짐
+    tl.to(["#c1-b1", "#c1-b2", "#c1-b3", "#c1-b4"], { opacity: 0.55, duration: 0.3 }, 6.11);
+
+    // 0~7.3 무대 느린 확대
+    tl.fromTo("#c1-stageG", { scale: 1 }, { scale: 1.04, duration: 7.3, ease: "none", transformOrigin: "50% 55%" }, 0);
+
+    // 7.30 사라짐
+    tl.to("#c1-stageG", { opacity: 0, filter: "blur(10px)", duration: 0.2, ease: "none" }, 7.30);
+
+    window.__timelines["c1"] = tl;
+  </script>
+</template>

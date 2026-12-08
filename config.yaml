@@ -21,7 +21,7 @@ agents:
   scriptwriter: { mode: llm, model: "anthropic/claude-sonnet-5.5", reasoning: low, cache: true }
   # 편집장: 대본 작가보다 상위 모델이 비전공자 시청자 입장의 전달력 검토와 팩트체크를 한 번에 하고,
   # 기준 미달이거나 사실 오류가 있으면 작가에게 돌려보낸다
-  reviewer:     { mode: llm, model: "anthropic/claude-opus-5.5", reasoning: medium }   # $4/$20
+  reviewer:     { mode: llm, model: "anthropic/claude-opus-5.5", reasoning: low }   # $4/$20
   # 4단계 영상 생성
   storyboarder: { mode: llm, model: "anthropic/claude-sonnet-5.5", reasoning: low, cache: true, schema: false }  # 대본 확정 후 화면 구성(콘티). 명세는 콘티에서 코드로 바꾼다
   director:     { mode: llm, model: "anthropic/claude-sonnet-5.5", reasoning: low, cache: true, schema: false }  # 콘티가 있으면 쓰지 않는다(콘티 → 명세는 코드 변환). 콘티 없는 옛 작업용
@@ -38,14 +38,14 @@ research:
   embedding_model: "openai/text-embedding-3-small"  # null이면 키워드 발췌. 모델 사용 시 첨부 텍스트를 OpenRouter로 전송
   embedding_usd_per_million_tokens: 0.02  # API가 비용을 반환하지 않을 때 적용. 모델을 바꿀 때 단가도 조정
   top_k: 8                # 의미 검색 결과에서 조사 프롬프트에 넣을 발췌 수
-  web: "off"                # 지금은 PDF 근거만 사용. auto: 근거 부족일 때만 웹 보충 | always | off
+  web: "auto"               # 강의자료의 핵심 근거를 확보한 뒤, 필요한 경우에만 웹에서 보충
 
 review:
-  max_rounds: 2             # 편집장 검토 → 작가 수정 반복 횟수 상한
+  max_rounds: 1             # 편집장 검토 → 작가 수정 반복 횟수 상한
   pass_score: 4             # 모든 항목(훅, 이해도, 흐름, 개요 준수)이 이 점수 이상이면 통과
 
 budget:
-  per_video_usd: 2.0        # 넘으면 작업을 멈추고 사람에게 묻는다
+  per_video_usd: 0.55       # 다음 호출 전 누적 비용 검사
   max_repair_attempts: 3    # 장면당 Coder+Critic 재시도 상한
 
 tts:
@@ -69,7 +69,7 @@ tts:
 
 illustration:
   model: "google/gemini-3.1-flash-image"
-  max_per_video: 1       # 0: 끄기 | 1: 기본 | 2: 두 번째 후보 허용
+  max_per_video: 1       # 첫 훅은 새로 생성 | 2: 두 번째 후보도 허용 | 0: 로컬 테스트에서 끄기
 
 video:
   width: 1080

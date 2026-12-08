@@ -2,12 +2,14 @@ import tempfile
 import unittest
 from io import BytesIO
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from PIL import Image
 
 from app.job import Job
-from app.render import illustration
+from app.orchestrator import Pipeline
+from app.render import hyper, illustration
+from app.schemas import Relation, SceneSpec, Script, ScriptScene, Shot, Storyboard
 
 
 class IllustrationTest(unittest.TestCase):
@@ -37,3 +39,47 @@ class IllustrationTest(unittest.TestCase):
             self.assertEqual(generate.call_count, 2)
             illustration.reject(job, {2})
             self.assertEqual(illustration.assets(job), {})
+
+    def test_gallery_ids_are_bounded_and_unknown_ids_are_ignored(self):
+        gallery = illustration.gallery()
+        self.assertEqual(len(gallery), 24)
+        selected = illustration.reference_paths(["01_weather", "../other", "01_weather", "10_laptop", "12_map"])
+        self.assertEqual([p.stem for p in selected], ["01_weather", "10_laptop"])
+        self.assertEqual(illustration.reference_paths([]), [illustration.STYLE_REFERENCE])
+
+    def test_gallery_asset_reuse_has_no_generation_request_and_can_be_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Job("job", "concept", Path("source"), Path(tmp))
+            self.assertFalse(illustration.reuse(job, 1, "missing"))
+            self.assertTrue(illustration.reuse(job, 1, "01_weather"))
+            self.assertEqual(illustration.assets(job)[1].read_bytes(),
+                             illustration.gallery()["01_weather"].read_bytes())
+            self.assertEqual(job.total_cost(), 0)
+            self.assertFalse(list((job.dir / "illustrations").glob("*.request.json")))
+            illustration.reject(job, {1})
+            illustration.reuse(job, 1, "01_weather")
+            self.assertEqual(illustration.assets(job), {})
+
+    def test_first_hook_generates_even_when_old_storyboard_omits_illustration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Job("job", "날씨", Path("source"), Path(tmp))
+            job.save("script", Script(concept="날씨", scenes=[
+                ScriptScene(scene_id=4, narration="지금 비가 올까요?", visual_intent="날씨"),
+            ]))
+            job.save("storyboard", Storyboard(concept="날씨", shots=[
+                Shot(scene_id=4, relation=Relation(type="dialogue", statement="날씨 질문"),
+                     layout="Chapter:chat", focus="창밖을 보는 사람"),
+            ]))
+            spec = SceneSpec(scene_id=4, duration_sec=5, template="Chapter",
+                             params={"stage": {"kind": "chat"}})
+            pipe = Pipeline.__new__(Pipeline)
+            pipe.cfg = {"illustration": {"model": "model", "max_per_video": 1},
+                        "agents": {"storyboarder": {"mode": "llm"}}, "budget": {"per_video_usd": .55}}
+            pipe.llm = Mock()
+            pipe._html_build = Mock(return_value=(job.dir, [spec], {}))
+            with patch.object(hyper, "reference_frame", side_effect=OSError), patch.object(
+                    illustration, "generate_once") as call:
+                pipe._prepare_illustrations(job)
+            self.assertEqual(call.call_count, 1)
+            self.assertEqual(call.call_args.args[1], 4)
+            self.assertIn("창밖을 보는 사람", call.call_args.args[4])

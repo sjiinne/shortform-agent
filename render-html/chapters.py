@@ -7,7 +7,7 @@
 - 외우기 공식의 단계마다 색을 정해 두고, 그 단계의 장은 부품을 같은 색으로 칠한다
 - 아이콘보다 단순한 와이어프레임(문서 카드, 질문 카드, 말풍선)
 
-무대 종류(stage.kind): chat, blocked, steps, search, attach, answer, myth, fill, split, map, board(범용)
+무대 종류(stage.kind)와 입력 형식은 app/render/catalog.py 참고.
 실행: uv run python render-html/chapters.py <job_dir> [--out render-html/rag-chapters]
 """
 
@@ -30,6 +30,19 @@ ILLUSTRATED_CHAT_END = 710
 STEP = {1: "#3E7BEA", 2: "#A86F07", 3: "#18875A"}  # 글자로도 쓰여서 종이 배경 대비 3:1 이상
 STEP_SOFT = {1: "#DCE7FC", 2: "#FCEBC4", 3: "#D3F0E2"}
 ACCENT = "#E2505A"
+
+OBJECT_ART = {
+    "phone": '<rect x="22" y="5" width="56" height="90" rx="12" fill="#252744"/><rect x="29" y="15" width="42" height="66" rx="6" fill="#FFFCF4"/><path d="M44 87h12" stroke="#79ADA5" stroke-width="4" stroke-linecap="round"/>',
+    "laptop": '<rect x="12" y="17" width="76" height="56" rx="7" fill="#CD805E"/><rect x="18" y="23" width="64" height="44" rx="4" fill="#FFFCF4"/><path d="M12 71h76l10 13H2z" fill="#A76044"/><rect x="42" y="75" width="16" height="4" rx="2" fill="#79ADA5"/>',
+    "document": '<path d="M24 8h38l16 16v65H24z" fill="#FFFCF4" stroke="#437970" stroke-width="4" stroke-linejoin="round"/><path d="M62 8v16h16M36 43h28M36 55h28M36 67h18" fill="none" stroke="#79ADA5" stroke-width="4" stroke-linecap="round"/>',
+    "folder": '<path d="M8 25h31l9 10h44v48H8z" fill="#AF6950"/><path d="M11 40h83l-6 43H8z" fill="#D99170"/>',
+    "book": '<rect x="16" y="10" width="68" height="80" rx="8" fill="#79ADA5"/><path d="M27 11v78" stroke="#437970" stroke-width="7"/><rect x="40" y="32" width="32" height="20" rx="4" fill="#FFFCF4"/>',
+    "robot": '<rect x="13" y="30" width="74" height="54" rx="14" fill="#79ADA5"/><path d="M50 30V17" stroke="#252744" stroke-width="5"/><circle cx="50" cy="14" r="5" fill="#CD805E"/><circle cx="36" cy="51" r="5" fill="#252744"/><circle cx="64" cy="51" r="5" fill="#252744"/><path d="M41 68h18" stroke="#252744" stroke-width="4" stroke-linecap="round"/>',
+    "search": '<circle cx="42" cy="42" r="25" fill="#FFFCF4" stroke="#437970" stroke-width="8"/><path d="m60 60 23 23" stroke="#437970" stroke-width="10" stroke-linecap="round"/>',
+    "paper_sheet": '<path d="M22 31h69L78 69H8z" fill="#FFFCF4" stroke="#666D71" stroke-width="2" stroke-linejoin="round"/><path d="M31 41h43M28 49h43M25 57h29" stroke="#79ADA5" stroke-width="3" stroke-linecap="round"/>',
+    "desk": '<path d="M13 36h74l9 18H4z" fill="#D99170"/><path d="M4 54h92v9H4zM15 63h9v24h-9zM76 63h9v24h-9z" fill="#A76044"/>',
+    "parcel": '<rect x="13" y="24" width="74" height="61" rx="6" fill="#CD805E"/><path d="M42 24h16v31H42z" fill="#F3C861"/><path d="M22 69h23" stroke="#FFFCF4" stroke-width="5" stroke-linecap="round"/>',
+}
 
 GRAIN_SVG = ("<svg xmlns='http://www.w3.org/2000/svg' width='540' height='540'>"
              "<filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' seed='7' "
@@ -684,6 +697,608 @@ class Scene:
             self.js.append(f'tl.fromTo("#{self.id(f"cl{n}")}", {{attr: {{rx: 0, ry: 0}}, opacity: 0}}, '
                            f'{{attr: {{rx: {rx}, ry: {ry}}}, opacity: .9, duration: .6, ease: "expo.out"}}, {t:.3f});')
 
+    # ---- 수치와 공통 기준, 처리 구간, 조건 경로 ----
+    def stage_meter(self, st: dict) -> str:
+        unit = st.get("unit", "")
+        numbers = "".join(
+            f'<span id="{self.id(f"level{i}")}" style="grid-area:1/1;opacity:0">'
+            f'{value}{esc(unit)}</span>' for i, value in enumerate(st["levels"])
+        )
+        if st.get("mode") == "cells":
+            maximum = st["maximum"]
+            columns = maximum if maximum <= 6 else (maximum + 1) // 2
+            cells = "".join(
+                f'<div id="{self.id(f"meter-cell{i}")}" style="aspect-ratio:1.32;border:4px solid #71918A;'
+                'background:#E9F0ED;border-radius:16px"></div>'
+                for i in range(maximum)
+            )
+            return (
+                f'<div class="paper" id="{self.id("meter-cells")}" style="width:100%;padding:43px;background:#FFFCF4">'
+                f'<div style="font-size:54px;font-weight:800">{esc(st["label"])}</div>'
+                '<div style="display:grid;align-items:center;min-height:100px;margin:19px 0 29px;font-weight:800;color:#265E53">'
+                f'<div id="{self.id("meter-capacity")}" style="grid-area:1/1;font-size:60px">전체 {maximum}{esc(unit)}</div>'
+                f'<div id="{self.id("meter-current")}" style="grid-area:1/1;display:flex;align-items:center;gap:22px;opacity:0">'
+                f'<div style="display:grid;font-size:82px">{numbers}</div>'
+                f'<span style="font-size:51px">/ {maximum}{esc(unit)}</span></div></div>'
+                f'<div style="display:grid;grid-template-columns:repeat({columns},1fr);gap:14px">{cells}</div></div>'
+            )
+        return f"""
+        <div class="paper" style="width:100%;padding:44px;background:#FFFCF4">
+          <div style="font-size:54px;font-weight:800">{esc(st["label"])}</div>
+          <div style="display:grid;place-items:center;height:178px;font-size:106px;font-weight:800;color:#423582">{numbers}</div>
+          <div style="height:64px;border-radius:32px;overflow:hidden;background:#E7DFEE">
+            <div id="{self.id('meter')}" style="height:100%;width:0;background:#554887;border-radius:32px"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;margin-top:20px;font-size:38px;font-weight:700">
+            <span>0{esc(unit)}</span><span>{st["maximum"]}{esc(unit)}</span>
+          </div>
+        </div>"""
+
+    def beat_meter(self, action: str, args: dict, t: float) -> None:
+        st = self.p["stage"]
+        index = args["index"]
+        for i in range(len(st["levels"])):
+            self.js.append(f'tl.set("#{self.id(f"level{i}")}", {{opacity: {int(i == index)}}}, {t:.3f});')
+        if st.get("mode") == "cells":
+            self.js.append(f'tl.set("#{self.id("meter-capacity")}", {{opacity:0}}, {t:.3f});')
+            self.js.append(f'tl.set("#{self.id("meter-current")}", {{opacity:1}}, {t:.3f});')
+            for i in range(st["maximum"]):
+                fill = "#3C796B" if i < st["levels"][index] else "#E9F0ED"
+                self.js.append(f'tl.to("#{self.id(f"meter-cell{i}")}", {{backgroundColor:"{fill}",duration:.28}}, {t:.3f});')
+            return
+        width = 100 * st["levels"][index] / st["maximum"]
+        self.js.append(f'tl.to("#{self.id("meter")}", {{width:"{width:.2f}%",duration:.55,ease:"power2.out"}}, {t:.3f});')
+
+    def stage_compare(self, st: dict) -> str:
+        if st.get("mode") == "spotlight":
+            self._compare_active = None
+            header = "".join(f'<span style="background:{fill};border-radius:20px;padding:21px">'
+                             f'{esc(st[side])}</span>'
+                             for side, fill in (("left", "#D6ECE6"), ("right", "#E5DFF3")))
+            pairs = []
+            for i, row in enumerate(st["rows"]):
+                pairs.append(
+                    f'<div id="{self.id(f"comparison{i}")}" style="grid-area:1/1;opacity:0;text-align:center">'
+                    f'<div style="font-size:44px;font-weight:800;color:#284D45;margin-bottom:24px">{esc(row["label"])}</div>'
+                    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:23px">'
+                    + "".join(
+                        f'<div style="padding:34px 18px;background:{fill};border-radius:25px;font-weight:800;'
+                        f'font-size:50px;line-height:1.15">{esc(row[side])}</div>'
+                        for side, fill in (("left", "#D6ECE6"), ("right", "#E5DFF3"))
+                    )
+                    + '</div></div>'
+                )
+            return (
+                f'<div id="{self.id("compare-spotlight")}" style="width:100%">'
+                '<div style="display:grid;grid-template-columns:1fr 1fr;gap:23px;text-align:center;'
+                f'font-size:42px;font-weight:800;margin-bottom:30px">{header}</div>'
+                f'<div style="display:grid">{"".join(pairs)}</div></div>'
+            )
+        columns = "display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;text-align:center"
+        rows = "".join(
+            f'<div id="{self.id(f"comparison{i}")}" class="paper" style="padding:22px;'
+            'border:5px solid transparent;box-shadow:none">'
+            f'<div style="text-align:center;font-size:34px;color:#5A5166;font-weight:750">{esc(row["label"])}</div>'
+            f'<div style="{columns};font-size:38px;font-weight:800;margin-top:13px">'
+            f'<span>{esc(row["left"])}</span><span>{esc(row["right"])}</span></div></div>'
+            for i, row in enumerate(st["rows"])
+        )
+        return (f'<div style="width:100%;display:grid;gap:18px">'
+                f'<div style="{columns};color:white;background:#423582;border-radius:22px;padding:24px;'
+                f'font-size:42px;font-weight:800"><span>{esc(st["left"])}</span><span>{esc(st["right"])}</span></div>'
+                f'{rows}</div>')
+
+    def beat_compare(self, action: str, args: dict, t: float) -> None:
+        if self.p["stage"].get("mode") == "spotlight":
+            index = args["index"]
+            if self._compare_active == index:
+                return
+            if self._compare_active is not None:
+                old = self.id(f"comparison{self._compare_active}")
+                self.js.append(f'tl.to("#{old}", {{opacity:0,duration:.13}}, {t:.3f});')
+                t += .13
+            self.appear(f'#{self.id(f"comparison{index}")}', t, 20)
+            self._compare_active = index
+            return
+        for i in range(len(self.p["stage"]["rows"])):
+            selected = i == args["index"]
+            border, background = ("#554887", "#EEE8F8") if selected else ("transparent", "#FFFEFA")
+            self.js.append(f'tl.to("#{self.id(f"comparison{i}")}", '
+                           f'{{borderColor:"{border}",backgroundColor:"{background}",duration:.25}}, {t:.3f});')
+
+    def stage_surface(self, st: dict) -> str:
+        items = st["items"]
+        gap = 680 / len(items)
+        width = min(gap - 16, 220)
+        shapes = {
+            "message": ('#51458B', '#fff'),
+            "document": ('#FFFCF4', '#27283D'),
+            "card": ('#9CCDC0', '#27283D'),
+        }
+        parts = ['<path d="M105 100H755L830 381H30Z" fill="#D99170"/>',
+                 '<path d="M30 381h800v52H30zm68 52h62v129H98zm602 0h62v129h-62z" fill="#A76044"/>']
+        self._surface_placed = []
+        for i, item in enumerate(items):
+            fill, ink = shapes[item["shape"]]
+            x = 430 + (i - (len(items) - 1) / 2) * gap - width / 2
+            if item["shape"] == "document":
+                face = (f'<path d="M0 0H{width - 29}L{width} 29V124H0Z" fill="{fill}"/>'
+                        f'<path d="M{width - 29} 0V29H{width}" fill="none" stroke="#68968A" stroke-width="4"/>')
+            else:
+                face = f'<rect width="{width}" height="124" rx="20" fill="{fill}"/>'
+                if item["shape"] == "message":
+                    face += '<path d="M25 113v26l30-26" fill="#51458B"/>'
+            units = (f'<path d="M8 159h{width*.35}m17 0h{width*.42}" '
+                     f'id="{self.id(f"surface-unit{i}")}" opacity="0" stroke="{fill}" stroke-width="11" stroke-linecap="round"/>')
+            font = min(38, int((width - 18) / max(1, len(item["label"].replace(" ", "")))))
+            parts.append(
+                f'<g transform="translate({x:.2f} 169)"><g id="{self.id(f"surface-item{i}")}" opacity="0">'
+                f'{face}<text x="{width / 2}" y="76" fill="{ink}" text-anchor="middle" '
+                f'font-size="{font}" font-weight="800">{esc(item["label"])}</text>{units}</g></g>'
+            )
+        return f'<svg viewBox="0 0 860 600" width="100%" role="img" aria-label="책상 위 자료">{"".join(parts)}</svg>'
+
+    def beat_surface(self, action: str, args: dict, t: float) -> None:
+        if action == "place_item":
+            index = args["index"]
+            self._surface_placed.append(index)
+            self.appear(f'#{self.id(f"surface-item{index}")}', t, -62)
+        elif action == "show_units":
+            for index in self._surface_placed:
+                self.js.append(f'tl.to("#{self.id(f"surface-unit{index}")}", {{opacity:1,duration:.27}}, {t:.3f});')
+
+    @staticmethod
+    def diagram_svg(parts: list[str], height: int) -> str:
+        return f'<svg viewBox="0 0 860 {height}" width="100%">{"".join(parts)}</svg>'
+
+    def diagram_card(self, name: str, label: str, x: float, y: float, width: float,
+                     *, height: int = 94, fill: str = "#FFFCF4", shown: bool = True) -> str:
+        font = min(42, int((width - 22) / max(1, len(label.replace(" ", "")))))
+        return (
+            f'<g id="{self.id(name)}" opacity="{int(shown)}">'
+            f'<rect x="{x}" y="{y}" width="{width}" height="{height}" rx="17" '
+            f'fill="{fill}" stroke="#58746E" stroke-width="3"/>'
+            f'<text x="{x + width / 2}" y="{y + height / 2}" text-anchor="middle" dominant-baseline="central" '
+            f'font-size="{font}" font-weight="800" fill="#23263C">{esc(label)}</text></g>'
+        )
+
+    def stage_tree(self, st: dict) -> str:
+        nodes = st["nodes"]
+        if st.get("mode") == "outline":
+            children = [[] for _ in nodes]
+            for index, node in enumerate(nodes[1:], 1):
+                children[node["parent"]].append(index)
+            order = []
+
+            def visit(index, depth):
+                order.append((index, depth))
+                for child in children[index]:
+                    visit(child, depth + 1)
+
+            visit(0, 0)
+            parts = [f'<rect id="{self.id("tree-outline")}" x="45" y="16" width="770" height="{len(nodes)*90 + 28}" '
+                     'rx="26" fill="#FFFCF4" stroke="#B8AA90" stroke-width="4"/>']
+            anchors = {}
+            for row, (index, depth) in enumerate(order):
+                x, y = 94 + 91 * depth, 35 + row * 90
+                anchors[index] = (x, y)
+                if index:
+                    px, py = anchors[nodes[index]["parent"]]
+                    parts.append(
+                        f'<path id="{self.id(f"tree-edge{index}")}" d="M{px + 20} {py + 74}V{y + 34}H{x}" '
+                        'opacity="0" pathLength="1" stroke-dasharray="1 1.2" stroke-dashoffset="1.1" '
+                        'fill="none" stroke="#78948D" stroke-width="5"/>'
+                    )
+                parts.append(
+                    f'<g id="{self.id(f"tree-node{index}")}" opacity="{int(index == 0)}">'
+                    f'<path d="M{x} {y+19}h33l8 10h25v37h-66Z" fill="#92BFB3" stroke="#58746E" stroke-width="3"/>'
+                    f'<text x="{x+91}" y="{y+44}" dominant-baseline="central" '
+                    f'font-size="44" font-weight="800" fill="#23263C">{esc(nodes[index]["label"])}</text></g>'
+                )
+            return self.diagram_svg(parts, len(nodes) * 90 + 62)
+
+        depths = [0]
+        for node in nodes[1:]:
+            depths.append(depths[node["parent"]] + 1)
+        positions = {}
+        widths = {}
+        for depth in range(max(depths) + 1):
+            row = [i for i, value in enumerate(depths) if value == depth]
+            if depth:
+                row.sort(key=lambda i: positions[nodes[i]["parent"]][0])
+            stride = min(284, 830 / len(row))
+            widths[depth] = min(stride - 14, 266)
+            for column, index in enumerate(row):
+                positions[index] = (430 + (column - (len(row) - 1) / 2) * stride, 38 + depth * 218)
+
+        edges, cards = [], []
+        for index, node in enumerate(nodes):
+            x, y = positions[index]
+            if index:
+                px, py = positions[node["parent"]]
+                mid = (py + 94 + y) / 2
+                edges.append(f'<path id="{self.id(f"tree-edge{index}")}" d="M{px} {py + 94}V{mid}L{x} {y}" '
+                             'opacity="0" pathLength="1" stroke-dasharray="1 1.2" stroke-dashoffset="1.1" '
+                             'fill="none" stroke="#58746E" stroke-width="6" stroke-linecap="round"/>')
+            width = widths[depths[index]]
+            cards.append(self.diagram_card(f"tree-node{index}", node["label"], x - width / 2, y, width,
+                                           fill="#C9E2DC" if index == 0 else "#FFFCF4", shown=index == 0))
+        return self.diagram_svg(edges + cards, 172 + max(depths) * 218)
+
+    def beat_tree(self, action: str, args: dict, t: float) -> None:
+        index = args["index"]
+        edge = self.id(f"tree-edge{index}")
+        self.js.append(f'tl.to("#{edge}", {{opacity:1,strokeDashoffset:0,duration:.35}}, {t:.3f});')
+        self.appear(f'#{self.id(f"tree-node{index}")}', t + .22, -22)
+
+    def stage_layers(self, st: dict) -> str:
+        colors = ("#ADD4CA", "#D5D5F1", "#F4D2B9", "#DCE4EC")
+        parts = []
+        if st.get("mode") == "nested":
+            height = 120 * len(st["layers"]) + 130
+            for index, label in enumerate(st["layers"]):
+                pad, y = 34 + 56 * index, 25 + 99 * index
+                parts.append(
+                    f'<g id="{self.id(f"layer{index}")}" opacity="0">'
+                    f'<rect x="{pad}" y="{y}" width="{860 - 2 * pad}" height="{height - y - 34 * index - 32}" '
+                    f'rx="25" fill="{colors[index]}" stroke="#59615E" stroke-width="4"/>'
+                    f'<text x="430" y="{y+59}" text-anchor="middle" font-size="43" font-weight="800" '
+                    f'fill="#23263C">{esc(label)}</text></g>'
+                )
+            return self.diagram_svg([f'<g id="{self.id("layer-nested")}">{"".join(parts)}</g>'], height)
+        for index, label in enumerate(st["layers"]):
+            y = 32 + index * 142
+            parts.append(
+                f'<g id="{self.id(f"layer{index}")}" opacity="0">'
+                f'<path d="M124 {y + 36}l54 -34h558l-54 34v82h-558z" fill="{colors[index]}" stroke="#59615E" stroke-width="4"/>'
+                f'<path d="M682 {y + 36}l54 -34v82l-54 34z" fill="#536D66" opacity=".30"/>'
+                f'<path d="M124 {y + 36}h558v82" fill="none" stroke="#59615E" stroke-width="4"/>'
+                f'<text x="403" y="{y + 77}" text-anchor="middle" dominant-baseline="central" '
+                f'font-size="46" font-weight="800">{esc(label)}</text></g>'
+            )
+        return self.diagram_svg(parts, 32 + len(parts) * 142)
+
+    def beat_layers(self, action: str, args: dict, t: float) -> None:
+        selector = self.id(f'layer{args["index"]}')
+        start = -30 if self.p["stage"].get("mode") == "nested" else -85
+        self.js.append(f'tl.set("#{selector}", {{x:{start},opacity:0}}, {t:.3f});')
+        self.js.append(f'tl.to("#{selector}", {{x:0,opacity:1,duration:.45,ease:"power2.out"}}, {t:.3f});')
+
+    def stage_exchange(self, st: dict) -> str:
+        if st.get("mode") == "vertical":
+            parts = [
+                self.diagram_card("exchange-left", st["sender"], 258, 15, 344, fill="#C9E2DC"),
+                self.diagram_card("exchange-right", st["receiver"], 258, 574, 344, fill="#E1DCF4"),
+            ]
+            for name, x, source, destination, card_x, color in (
+                ("request", 385, 132, 551, 69, "#41796E"),
+                ("result", 475, 551, 132, 501, "#554887"),
+            ):
+                tip = -16 if name == "request" else 16
+                parts.append(
+                    f'<path id="{self.id(f"{name}-lane")}" d="M{x} {source}V{destination}'
+                    f'm-13 {tip}l13 {-tip}l13 {tip}" opacity="0" fill="none" stroke="{color}" '
+                    'stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'
+                )
+                card_y = 152 if name == "request" else 443
+                parts.append(self.diagram_card(name, st[name], card_x, card_y, 290, height=84,
+                                               fill="#C9E2DC" if name == "request" else "#E1DCF4", shown=False))
+            return self.diagram_svg([f'<g id="{self.id("exchange-vertical")}">{"".join(parts)}</g>'], 685)
+        parts = [
+            self.diagram_card("exchange-left", st["sender"], 14, 45, 276, fill="#C9E2DC"),
+            self.diagram_card("exchange-right", st["receiver"], 570, 45, 276, fill="#E1DCF4"),
+            '<path d="M152 157v300m556-300v300" stroke="#839D97" stroke-width="4" stroke-dasharray="10 10"/>',
+        ]
+        for name, y, x, direction, color in (("request", 238, 152, 1, "#41796E"),
+                                             ("result", 379, 708, -1, "#554887")):
+            end = x + direction * 556
+            parts.append(
+                f'<path id="{self.id(f"{name}-lane")}" d="M{x} {y + 48}H{end}m{-18 * direction} -13l'
+                f'{18 * direction} 13l{-18 * direction} 13" opacity="0" fill="none" stroke="{color}" '
+                'stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'
+            )
+            parts.append(self.diagram_card(name, st[name], x - 109, y - 43, 218, height=86,
+                                           fill="#C9E2DC" if direction == 1 else "#E1DCF4", shown=False))
+        return self.diagram_svg(parts, 480)
+
+    def beat_exchange(self, action: str, args: dict, t: float) -> None:
+        name, direction = ("request", 1) if action == "send_request" else ("result", -1)
+        axis, distance = ("y", 291) if self.p["stage"].get("mode") == "vertical" else ("x", 556)
+        self.js.append(f'tl.to("#{self.id(f"{name}-lane")}", {{opacity:1,duration:.3}}, {t:.3f});')
+        self.js.append(f'tl.to("#{self.id(name)}", {{{axis}:{direction * distance},opacity:1,duration:.64,ease:"power2.inOut"}}, {t:.3f});')
+
+    def stage_select(self, st: dict) -> str:
+        if st.get("mode") == "spotlight":
+            parts = []
+            for index, label in enumerate(st["options"]):
+                x, y = 42 + index % 2 * 410, 36 + index // 2 * 190
+                parts.append(self.diagram_card(f"candidate{index}", label, x, y, 366, height=142, shown=False))
+            return self.diagram_svg([f'<g id="{self.id("select-spotlight")}">{"".join(parts)}</g>'],
+                                    406 if len(parts) > 2 else 214)
+        height = 124 * len(st["options"])
+        parts = [f'<rect x="502" y="0" width="336" height="{height}" rx="29" '
+                 'fill="#E4EFEB" stroke="#58746E" stroke-width="4" stroke-dasharray="13 10"/>',
+                 f'<text x="670" y="62" text-anchor="middle" fill="#284D45" '
+                 f'font-size="36" font-weight="800">{esc(st["destination"])}</text>']
+        for index in range(len(st["options"])):
+            parts.append(f'<rect x="23" y="{15 + index * 124}" width="274" height="94" rx="17" '
+                         'fill="none" stroke="#B6A88E" stroke-width="3" stroke-dasharray="8 8"/>')
+        for index, label in enumerate(st["options"]):
+            parts.append(self.diagram_card(f"candidate{index}", label, 23, 15 + index * 124, 274, shown=False))
+        return self.diagram_svg(parts, height)
+
+    def beat_select(self, action: str, args: dict, t: float) -> None:
+        size = len(self.p["stage"]["options"])
+        if action == "show_candidates":
+            for index in range(size):
+                selector = self.id(f"candidate{index}")
+                self.js.append(f'tl.to("#{selector}", {{opacity:1,duration:.25}}, {t + index * .08:.3f});')
+            return
+        index = args["index"]
+        if self.p["stage"].get("mode") == "spotlight":
+            for candidate in range(size):
+                selector = self.id(f"candidate{candidate}")
+                if candidate == index:
+                    self.js.append(f'tl.to("#{selector} > rect", {{attr:{{fill:"#C9E2DC",'
+                                   f'"stroke-width":7}},duration:.3}}, {t:.3f});')
+                else:
+                    self.js.append(f'tl.to("#{selector}", {{opacity:.4,duration:.3}}, {t:.3f});')
+            return
+        y = 124 * size / 2 - 15 - index * 124
+        selector = self.id(f"candidate{index}")
+        self.js.append(f'tl.to("#{selector}", {{x:510,y:{y},duration:.57,ease:"power2.inOut"}}, {t:.3f});')
+
+    def stage_parts(self, st: dict) -> str:
+        labels = st["parts"]
+        pages = st.get("mode") == "pages"
+        width = 640 / len(labels)
+        colors = ("#C9E2DC", "#E1DCF4", "#F4D2B9", "#DEE7EF")
+        parts = []
+        for index, label in enumerate(labels):
+            x, y, w, h = (160, 90 + index * 100, 540, 100) if pages else (110 + index * width, 148, width, 150)
+            font = min(39, int((w - 20) / max(1, len(label.replace(" ", "")))))
+            parts.append(
+                f'<g id="{self.id(f"piece{index}")}"><rect x="{x}" y="{y}" width="{w}" height="{h}" '
+                f'fill="{colors[index]}" stroke="#58746E" stroke-width="3"/>'
+                f'<text id="{self.id(f"piece-label{index}")}" x="{x + w / 2}" y="{y + h / 2}" '
+                f'text-anchor="middle" dominant-baseline="central" font-size="{font}" '
+                f'font-weight="800" opacity="0">{esc(label)}</text></g>'
+            )
+        pieces = f'<g id="{self.id("pieces")}" opacity="0">{"".join(parts)}</g>'
+        if pages:
+            bottom = 90 + 100 * len(labels)
+            whole = (
+                f'<g id="{self.id("whole")}">'
+                f'<path id="{self.id("parts-pages")}" d="M160 90H644l56 56V{bottom}H160Z" '
+                'fill="#FFFCF4" stroke="#58746E" stroke-width="4"/>'
+                '<path d="M644 90v56h56" fill="#C9E2DC" stroke="#58746E" stroke-width="4"/>'
+                f'<text x="430" y="{(90 + bottom) / 2}" text-anchor="middle" dominant-baseline="central" '
+                f'font-size="45" font-weight="800">{esc(st["whole"])}</text></g>'
+            )
+            return self.diagram_svg([pieces, whole], bottom + 92)
+        whole = self.diagram_card("whole", st["whole"], 110, 148, 640, height=150, fill="#D5E7E1")
+        return self.diagram_svg([pieces, whole], 440)
+
+    def beat_parts(self, action: str, args: dict, t: float) -> None:
+        size = len(self.p["stage"]["parts"])
+        separating = action == "separate"
+        whole_time = t if separating else t + .4
+        visibility_time = t if separating else whole_time + .18
+        self.js.append(f'tl.set("#{self.id("pieces")}", {{opacity:{int(separating)}}}, {visibility_time:.3f});')
+        self.js.append(f'tl.to("#{self.id("whole")}", {{opacity:{int(not separating)},duration:.18}}, {whole_time:.3f});')
+        for index in range(size):
+            x = (index - (size - 1) / 2) * 34 if separating else 0
+            y = 74 if separating else 0
+            if separating and self.p["stage"].get("mode") == "pages":
+                x, y = (28 if index % 2 else -28), (index - (size - 1) / 2) * 34
+            self.js.append(f'tl.to("#{self.id(f"piece{index}")}", {{x:{x},y:{y},duration:.46,ease:"power2.inOut"}}, {t:.3f});')
+            label_time = t + .23 if separating else t
+            self.js.append(f'tl.to("#{self.id(f"piece-label{index}")}", '
+                           f'{{opacity:{int(separating)},duration:.18}}, {label_time:.3f});')
+
+    def stage_document_trace(self, parts: list[str]) -> str:
+        height = 110 + len(parts) * 126 + 35
+        segments = []
+        for i, label in enumerate(parts):
+            y = 88 + i * 126
+            segments.append(
+                f'<g id="{self.id(f"segment{i}")}" transform="translate(0 {y})">'
+                f'<rect id="{self.id(f"document-paint{i}")}" x="32" width="656" height="105" rx="15" fill="#F0EBE3"/>'
+                f'<g id="{self.id(f"document-lines{i}")}"><text x="61" y="62" font-size="33" font-weight="800">{esc(label)}</text>'
+                '<path d="M320 40h310m-310 31h256" stroke="#7C858C" stroke-width="12" stroke-linecap="round"/></g>'
+                f'<path id="{self.id(f"document-gap{i}")}" d="M72 38h573m-573 32h528" opacity="0" '
+                'stroke="#AE997C" stroke-width="8" stroke-dasharray="18 17" stroke-linecap="round"/></g>'
+            )
+        return (
+            f'<svg viewBox="0 0 720 {height}" width="86%" role="img" aria-label="문서의 읽은 구간과 누락된 구간">'
+            f'<path d="M4 4H637l79 79V{height-4}H4Z" fill="#FFFCF4" stroke="#BBA98F" stroke-width="7"/>'
+            f'<path d="M637 4v79h79" fill="#E8D8BF" stroke="#BBA98F" stroke-width="7"/>{"".join(segments)}</svg>'
+        )
+
+    def stage_trace(self, st: dict) -> str:
+        if st.get("mode") == "document":
+            return self.stage_document_trace(st["parts"])
+        if st.get("mode") == "track":
+            gap = 720 / (len(st["parts"]) - 1)
+            parts = [f'<path id="{self.id("trace-track")}" d="M70 177H790" stroke="#B6C5BF" '
+                     'stroke-width="10" stroke-linecap="round"/>']
+            for i, part in enumerate(st["parts"]):
+                x = 70 + i * gap
+                y = 94 if i % 2 == 0 else 279
+                font = min(37, int(136 / max(1, len(part.replace(" ", "")))))
+                parts.append(
+                    f'<path d="M{x} 177V{y + (23 if i % 2 == 0 else -39)}" stroke="#B6C5BF" stroke-width="4"/>'
+                    f'<rect id="{self.id(f"segment{i}")}" x="{x-26}" y="151" width="52" height="52" rx="12" '
+                    'fill="#FFFCF4" stroke="#78948D" stroke-width="4"/>'
+                    f'<text x="{x}" y="{y}" text-anchor="middle" font-size="{font}" '
+                    f'font-weight="800" fill="#23263C">{esc(part)}</text>'
+                    f'<text id="{self.id(f"segment-status{i}")}" x="{x}" y="178" text-anchor="middle" '
+                    'dominant-baseline="central" font-size="36" font-weight="800" fill="#FFFFFF"></text>'
+                )
+            return self.diagram_svg(parts, 340)
+        parts = "".join(
+            f'<div id="{self.id(f"segment{i}")}" class="paper" style="display:flex;align-items:center;'
+            'justify-content:space-between;padding:19px 32px;min-height:112px;font-size:43px;font-weight:800;'
+            'border:4px solid transparent;box-shadow:none">'
+            f'<span>{esc(part)}</span><span id="{self.id(f"segment-status{i}")}" '
+            'style="width:44px;text-align:center;color:#403A65;font-weight:800"></span></div>'
+            for i, part in enumerate(st["parts"])
+        )
+        return f'<div style="width:91%;display:grid;gap:16px">{parts}</div>'
+
+    def beat_trace(self, action: str, args: dict, t: float) -> None:
+        i = args["index"]
+        if self.p["stage"].get("mode") == "track":
+            fill, mark = ("#8E4F3C", "–") if action == "skip" else ("#397463", "✓")
+            self.js.append(f'tl.set("#{self.id(f"segment-status{i}")}", {{textContent:{json.dumps(mark)}}}, {t:.3f});')
+            self.js.append(f'tl.to("#{self.id(f"segment{i}")}", '
+                           f'{{attr:{{fill:"{fill}",stroke:"{fill}"}},duration:.3}}, {t:.3f});')
+            return
+        if self.p["stage"].get("mode") == "document":
+            skip = action == "skip"
+            fill = "#F8EDDE" if skip else "#DAEEE7"
+            for element, values in (
+                (f"document-paint{i}", f'attr:{{fill:"{fill}"}}'),
+                (f"document-lines{i}", f"opacity:{0 if skip else 1}"),
+                (f"document-gap{i}", f"opacity:{1 if skip else 0}"),
+            ):
+                self.js.append(f'tl.to("#{self.id(element)}", {{{values},duration:.3}}, {t:.3f});')
+            return
+        border, background, mark = ("#A53D43", "#FBE6E6", "×") if action == "skip" else ("#28745F", "#DFF1E8", "✓")
+        self.js.append(f'tl.set("#{self.id(f"segment-status{i}")}", {{textContent:{json.dumps(mark)}}}, {t:.3f});')
+        self.js.append(f'tl.to("#{self.id(f"segment{i}")}", '
+                       f'{{borderColor:"{border}",backgroundColor:"{background}",'
+                       f'opacity:{.75 if action == "skip" else 1},duration:.28}}, {t:.3f});')
+
+    def stage_branch(self, st: dict) -> str:
+        if st.get("mode") == "gate":
+            parts = [
+                '<path d="M316 238H429" fill="none" stroke="#AABCB6" stroke-width="7"/>',
+                f'<path id="{self.id("branch-gate")}" d="M409 238l36-36 36 36-36 36z" '
+                'fill="#C8DED7" stroke="#58746E" stroke-width="5"/>',
+                self.diagram_card("branch-condition", st["condition"], 18, 189, 298, fill="#E1EAE7"),
+            ]
+            for i, label in enumerate(st["paths"]):
+                y = 95 + i * 286
+                parts.append(
+                    f'<path id="{self.id(f"path-edge{i}")}" d="M470 238h27V{y}h53" '
+                    'fill="none" stroke="#AABCB6" stroke-width="7" stroke-linejoin="round"/>'
+                )
+                parts.append(self.diagram_card(f"path{i}", label, 550, y-47, 293))
+            parts.append(
+                f'<path id="{self.id("branch-marker")}" d="M429 227h22v22h-22z" '
+                'fill="#51458B" stroke="#FFFCF4" stroke-width="3" opacity="0"/>'
+            )
+            return self.diagram_svg(parts, 485)
+        paths = "".join(
+            f'<div id="{self.id(f"path{i}")}" class="paper" style="box-shadow:none;padding:28px 20px;'
+            f'display:grid;place-items:center;min-height:145px;font-size:42px;font-weight:800">{esc(label)}</div>'
+            for i, label in enumerate(st["paths"])
+        )
+        edges = "".join(
+            f'<path id="{self.id(f"path-edge{i}")}" d="M400 0 V50 H{x} V104" '
+            f'fill="none" stroke="#A598BA" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>'
+            for i, x in enumerate((199, 601))
+        )
+        return (
+            '<div style="width:100%;text-align:center">'
+            '<div class="paper" style="display:inline-block;padding:27px 48px;background:#423582;'
+            f'color:white;font-size:51px;font-weight:800">{esc(st["condition"])}</div>'
+            f'<svg viewBox="0 0 800 110" preserveAspectRatio="none" style="width:100%;height:110px;display:block">{edges}</svg>'
+            f'<div style="display:grid;grid-template-columns:1fr 1fr;gap:18px">{paths}</div></div>'
+        )
+
+    def beat_branch(self, action: str, args: dict, t: float) -> None:
+        if self.p["stage"].get("mode") == "gate":
+            index = args["index"]
+            for i in range(2):
+                selected = i == index
+                color = "#51458B" if selected else "#AABCB6"
+                fill = "#DDD6F4" if selected else "#FFFCF4"
+                self.js.append(f'tl.to("#{self.id(f"path-edge{i}")}", {{attr:{{stroke:"{color}"}},duration:.24}}, {t:.3f});')
+                self.js.append(f'tl.to("#{self.id(f"path{i}")} > rect", {{attr:{{fill:"{fill}"}},duration:.28}}, {t+.25:.3f});')
+            marker = self.id("branch-marker")
+            self.js.append(f'tl.set("#{marker}", {{x:0,y:0,opacity:1}}, {t:.3f});')
+            self.js.append(f'tl.to("#{marker}", {{x:57,duration:.12}}, {t:.3f});')
+            self.js.append(f'tl.to("#{marker}", {{y:{-143 if index == 0 else 143},duration:.24}}, {t+.12:.3f});')
+            self.js.append(f'tl.to("#{marker}", {{x:98,duration:.12}}, {t+.36:.3f});')
+            return
+        for i in range(2):
+            selected = i == args["index"]
+            background, color = ("#423582", "#FFFFFF") if selected else ("#FFFEFA", "#5F536D")
+            self.js.append(f'tl.to("#{self.id(f"path{i}")}", '
+                           f'{{backgroundColor:"{background}",color:"{color}",duration:.3}}, {t:.3f});')
+            stroke = "#423582" if selected else "#D0C5DF"
+            self.js.append(f'tl.to("#{self.id(f"path-edge{i}")}", {{attr:{{stroke:"{stroke}"}}, '
+                           f'duration:.3}}, {t:.3f});')
+
+    # ---- 영역과 슬롯 ----
+    def stage_region(self, st: dict) -> str:
+        self._region_slots = {}
+        self._region_cards = {item["id"]: i for i, item in enumerate(st["items"])}
+        if st.get("mode") == "tray":
+            stride = 704 / st["capacity"]
+            width = min(370, stride - 16)
+            self._tray_positions = [430 + (i - (st["capacity"] - 1) / 2) * stride - width / 2
+                                    for i in range(st["capacity"])]
+            parts = [
+                f'<path id="{self.id("region-tray")}" d="M59 169H801V325H59Z" '
+                'fill="#E1EBE5" stroke="#58746E" stroke-width="5" stroke-linejoin="round"/>',
+                f'<text x="430" y="142" text-anchor="middle" font-size="47" font-weight="800" '
+                f'fill="#284D45">{esc(st["label"])}</text>',
+            ]
+            for x in self._tray_positions:
+                parts.append(f'<rect x="{x}" y="200" width="{width}" height="94" rx="16" '
+                             'fill="#EDF3EF" stroke="#78948D" stroke-width="3" stroke-dasharray="11 8"/>')
+            for i, item in enumerate(st["items"]):
+                parts.append(self.diagram_card(f"ri{i}", item["label"], 0, 0, width, shown=False))
+            return self.diagram_svg(parts, 495)
+        slots = "".join(
+            f'<div id="{self.id(f"rslot{i}")}" style="position:absolute;top:{138 + i * 142}px;'
+            'left:38px;right:38px;height:112px;border:3px dashed #B5A9CC;border-radius:22px"></div>'
+            for i in range(st["capacity"])
+        )
+        cards = "".join(
+            f'<div id="{self.id(f"ri{i}")}" class="paper" style="position:absolute;top:0;left:38px;right:38px;'
+            'height:112px;display:grid;place-items:center;font-size:48px;font-weight:800;opacity:0">'
+            f'{esc(item["label"])}</div>'
+            for i, item in enumerate(st["items"])
+        )
+        height = 138 + st["capacity"] * 142 + 20
+        return (
+            f'<div id="{self.id("region")}" data-layout-allow-overlap '
+            f'style="width:100%;height:{height}px;position:relative;border:7px solid #554887;'
+            'border-radius:34px;background:#EFEAF7;box-sizing:border-box">'
+            '<div style="margin:16px 20px;text-align:center;padding:22px;background:#423582;color:#fff;'
+            f'border-radius:22px;font-size:52px;font-weight:800">{esc(st["label"])}</div>{slots}{cards}</div>'
+        )
+
+    def beat_region(self, action: str, args: dict, t: float) -> None:
+        item = args["id"]
+        selector = f'#{self.id(f"ri{self._region_cards[item]}")}'
+        tray = self.p["stage"].get("mode") == "tray"
+        if action == "insert":
+            slot = args["slot"]
+            self._region_slots[item] = slot
+        else:
+            slot = self._region_slots.pop(item)
+            exit_position = "y: 365" if tray else "x: 145"
+            self.js.append(f'tl.to("{selector}", {{{exit_position}, opacity: 0, duration: .24}}, {t:.3f});')
+            if action == "remove":
+                return
+            item = args["with"]
+            self._region_slots[item] = slot
+            selector = f'#{self.id(f"ri{self._region_cards[item]}")}'
+            t += .25 if tray else .16
+        if tray:
+            x = self._tray_positions[slot]
+            self.js.append(f'tl.set("{selector}", {{x: {x}, y: 365, opacity: 0}}, {t:.3f});')
+            self.js.append(f'tl.to("{selector}", {{y: 200, opacity: 1, duration: .36, ease: "power2.out"}}, {t:.3f});')
+            return
+        y = 138 + slot * 142
+        self.js.append(f'tl.set("{selector}", {{x: -105, y: {y}, opacity: 0}}, {t:.3f});')
+        self.js.append(f'tl.to("{selector}", {{x: 0, opacity: 1, duration: .36, ease: "power2.out"}}, {t:.3f});')
+
     # ---- 범용 무대(board): 전용 무대가 없는 관계를 카드·묶음·화살표로 그린다 ----
     def _bi_color(self, i: int) -> tuple[str, str]:
         """카드 색: 고리(ring)는 순서대로 단계 색, 나머지는 이 장의 색."""
@@ -705,9 +1320,10 @@ class Scene:
         links는 카드 사이 화살표(흐름·전달·반복). 카드 위치가 정해진 뒤 화살표를 그린다."""
         items, groups = st["items"], st.get("groups") or []
         acts = {b["action"] for b in self.spec.get("beats", [])}
-        self._pop = " pop" if acts & {"show", "show_all"} else ""
-        self._gpop = " pop" if acts & {"show", "show_all", "group"} else ""
+        self._pop = " pop" if acts & {"show", "show_all", "insert", "replace"} else ""
+        self._gpop = " pop" if acts & {"show", "show_all", "group", "insert", "replace"} else ""
         self._ix = {it["id"]: i for i, it in enumerate(items)}
+        self._board_anchors = dict(self._ix)
         lay = st.get("layout", "row")
         in_group = {iid: g for g, grp in enumerate(groups) for iid in grp["ids"]}
         parts = []
@@ -778,11 +1394,22 @@ class Scene:
                 shown_g.add(g)
                 self.appear(f'#{self.id(f"g{g}")}', at)
 
-        if a == "show":
-            i = self._ix[args["id"]]
-            if (g := in_group.get(args["id"])) is not None:
-                show_group(g, t)
-            self.appear(f'#{self.id(f"i{i}")}', t + (.1 if in_group.get(args["id"]) is not None else 0))
+        if a in {"show", "insert"}:
+            item = args["id"]
+            i = self._ix[item]
+            group = in_group.get(item)
+            if group is not None:
+                show_group(group, t)
+                t += .1
+            if a == "insert":
+                self._board_anchors[item] = i
+                selector = f'#{self.id(f"i{i}")}'
+                self.js.append(f'tl.set("{selector}", {{x: -105, y: 0, scale: 1, opacity: 0}}, {t:.3f});')
+                self.js.append(f'tl.to("{selector}", {{x: 0, opacity: 1, duration: .36, ease: "power2.out"}}, {t:.3f});')
+            else:
+                self.appear(f'#{self.id(f"i{i}")}', t)
+        elif a in {"remove", "replace", "transfer"}:
+            self.board_card_motion(a, args, t)
         elif a == "show_all":
             for g in range(len(groups)):
                 show_group(g, t)
@@ -820,16 +1447,74 @@ class Scene:
             if not ok:
                 self.js.append(f'tl.to("#{self.id(f"i{i}")}", {{opacity: .5, duration: .3}}, {t + .1:.3f});')
 
+    def board_card_motion(self, action: str, args: dict, t: float) -> None:
+        item = args["id"]
+        current = self._board_anchors[item]
+        origin_id = self.id(f"i{self._ix[item]}")
+        origin = f"centerOf({json.dumps(origin_id)})"
+        anchor_id = self.id(f"i{current}")
+        if action in {"remove", "replace"}:
+            self.js.append(f'tl.to("#{origin_id}", {{x: centerOf("{anchor_id}").x - {origin}.x + 110, '
+                           f'opacity: 0, duration: .24}}, {t:.3f});')
+        if action == "replace":
+            other = args["with"]
+            other_id = self.id(f"i{self._ix[other]}")
+            self._board_anchors[other] = current
+            dx = f'centerOf("{anchor_id}").x - centerOf("{other_id}").x'
+            dy = f'centerOf("{anchor_id}").y - centerOf("{other_id}").y'
+            self.js.append(f'tl.set("#{other_id}", {{x: {dx} - 85, y: {dy}, scale: 1, opacity: 0}}, {t + .16:.3f});')
+            self.js.append(f'tl.to("#{other_id}", {{x: {dx}, opacity: 1, duration: .33}}, {t + .16:.3f});')
+        elif action == "transfer":
+            other = args["to"]
+            dest = self.id(f'i{self._board_anchors[other]}')
+            target = self.id(f'i{self._ix[other]}')
+            self.js.append(f'tl.to("#{origin_id}", {{x: centerOf("{dest}").x - {origin}.x, '
+                           f'y: centerOf("{dest}").y - {origin}.y, scale: .45, opacity: 0, '
+                           f'duration: .52, ease: "power2.inOut"}}, {t:.3f});')
+            self.js.append(f'tl.to("#{target}", {{scale: 1.14, duration: .15, repeat: 1, '
+                           f'yoyo: true}}, {t + .48:.3f});')
+
     # ---- 핵심어: 무대 가운데에 크게 떴다가 무대 위쪽 작은 칩으로 남는다 ----
     def keyword(self, text: str, t: float, n: int) -> str:
         kid = self.id(f"kw{n}")
-        self.root_extra += (f'<div class="kw" id="{kid}"><span class="kwt" style="--c:{self.color}">{esc(text)}</span></div>')
+        units = sum(.35 if c.isspace() else .65 if c.isascii() else 1 for c in text)
+        size = min(190, int(830 / max(1, units)))
+        self.root_extra += (f'<div class="kw" id="{kid}"><span class="kwt" '
+                            f'style="--c:{self.color};font-size:{size}px">{esc(text)}</span></div>')
         self.js.append(f'tl.fromTo("#{kid}", {{opacity: 0, scale: .4, y: 0}}, {{opacity: 1, scale: 1, duration: .5, ease: "back.out(1.8)"}}, {t:.3f});')
         self.js.append(f'tl.fromTo("#{self.id("stage")}", {{opacity: 1}}, {{opacity: .15, duration: .25}}, {t:.3f});')
         # 1.1초 머문 뒤 작아지며 무대 위쪽으로 올라가 칩이 되고, 무대가 다시 선명해진다
         self.js.append(f'tl.to("#{kid}", {{scale: .42, y: -520, duration: .45, ease: "power3.inOut"}}, {t + 1.1:.3f});')
         self.js.append(f'tl.to("#{self.id("stage")}", {{opacity: 1, duration: .3}}, {t + 1.2:.3f});')
         return f"#{kid}"
+
+    def motion_objects(self, duration: float) -> tuple[str, list[str]]:
+        markup, selectors = [], []
+        beats = self.spec.get("beats", [])
+        for i, motion in enumerate(self.spec.get("object_motions", [])):
+            start, end = motion["start"], motion["end"]
+            index = motion["beat_index"]
+            if index is not None and index >= len(beats):
+                continue
+            at = (beats[index].get("at_sec") or 0) if index is not None else 0
+            at = min(max(0, at), max(0, duration - .42))
+            length = min(motion["duration_sec"], max(.1, duration - .22 - at))
+            size = motion["size"]
+            opacity = int(motion["starts_visible"])
+            object_id = self.id(f"object{i}")
+            markup.append(
+                f'<svg id="{object_id}" viewBox="0 0 100 100" aria-hidden="true" '
+                f'style="position:absolute;left:{start["x"] - size / 2}px;top:{start["y"] - size / 2}px;'
+                f'width:{size}px;height:{size}px;opacity:{opacity};pointer-events:none">'
+                f'{OBJECT_ART[motion["shape"]]}</svg>'
+            )
+            selector = f"#{object_id}"
+            selectors.append(selector)
+            self.js.append(
+                f'tl.to("{selector}", {{x: {end["x"] - start["x"]}, y: {end["y"] - start["y"]}, '
+                f'scale: {motion["end_scale"]}, opacity: 1, duration: {length:.3f}, ease: "power2.inOut"}}, {at:.3f});'
+            )
+        return "".join(markup), selectors
 
     # ---- 장 전체 ----
     def build(self) -> str:
@@ -842,9 +1527,11 @@ class Scene:
             if b["action"] == "keyword":  # 모든 무대 공통: 핵심어 띄우기
                 kw.append(self.keyword(b["args"]["text"], t, len(kw)))
                 continue
-            getattr(self, f"beat_{kind}")(b["action"], b.get("args", {}), t)
+            if b["action"] != "motion":
+                getattr(self, f"beat_{kind}")(b["action"], b.get("args", {}), t)
         dur = self.spec["duration_sec"]
-        fade = f'["#{self.id("stage")}"{"".join(f", {k!r}" for k in kw)}]'
+        objects, motion_selectors = self.motion_objects(dur)
+        fade = json.dumps([f"#{self.id('stage')}", *kw, *motion_selectors])
         art = ""
         layer_style = ""
         stage_style = ""
@@ -870,11 +1557,15 @@ class Scene:
             else:
                 scene_scale = .8
                 layer_style = "transform:translateY(320px) scale(.8);transform-origin:47.5% 0"
+            if not objects:
+                self.js.append(f'tl.fromTo("#{art_id}", {{scale: 1}}, '
+                               f'{{scale: 1.025, duration: {max(0.1, dur - .22):.3f}, ease: "none"}}, 0);')
             fade = fade[:-1] + f', "#{art_id}"]'
         return f"""<template>
   <style>{CSS}{chat_style}</style>
-  <div id="root" data-composition-id="{self.cid}" data-width="{W}" data-height="{H}">
+  <div id="root" data-composition-id="{self.cid}" data-width="{W}" data-height="{H}"{' style="overflow:hidden"' if art else ''}>
     {art}
+    {objects}
     <div id="{self.id("graphics")}" style="position:absolute;inset:0;{layer_style}">
       <div class="stage" id="{self.id("stage")}" style="{stage_style}">{stage_html}</div>
       {self.root_extra}

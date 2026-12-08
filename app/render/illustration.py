@@ -3,6 +3,8 @@
 import fcntl
 import json
 import logging
+import re
+import shutil
 from io import BytesIO
 from pathlib import Path
 from typing import Callable
@@ -14,6 +16,34 @@ from app.job import ROOT, Job
 
 log = logging.getLogger(__name__)
 STYLE_REFERENCE = ROOT / "assets" / "illustration-style.png"
+
+
+def gallery() -> dict[str, Path]:
+    folder = ROOT / "samples" / "hook_style_gallery"
+    return {p.stem: p for p in sorted(folder.glob("*.png"))
+            if re.fullmatch(r"[0-9]{2}_[a-z]+", p.stem)}
+
+
+def reference_paths(ids: list[str]) -> list[Path]:
+    available = gallery()
+    selected = [available[key] for key in dict.fromkeys(ids) if key in available][:2]
+    return selected or [STYLE_REFERENCE]
+
+
+def reuse(job: Job, scene_id: int, reference_id: str) -> bool:
+    source = gallery().get(reference_id)
+    if source is None:
+        return False
+    folder = job.dir / "illustrations"
+    folder.mkdir(exist_ok=True)
+    asset = folder / f"{scene_id}.png"
+    with (folder / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not asset.exists() and not asset.with_suffix(".request.json").exists():
+            temp = asset.with_suffix(".tmp")
+            shutil.copyfile(source, temp)
+            temp.replace(asset)
+    return True
 
 
 def build_prompt(brief: dict, rect: tuple[int, int, int, int], paper: str, accent: str, layout: str = "") -> str:

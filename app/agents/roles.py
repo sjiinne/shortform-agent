@@ -18,6 +18,7 @@ import json
 import logging
 import subprocess
 import tempfile
+import unicodedata
 from pathlib import Path
 
 from openai import APIError
@@ -38,6 +39,7 @@ from app.schemas import (
     DirectScene,
     FactIssue,
     FactReport,
+    LectureItem,
     OutlineScene,
     Plan,
     Research,
@@ -123,6 +125,39 @@ def _research_excerpt(cfg: dict, llm: LLM, job: Job, concept: str,
     return _format_excerpt(chosen or chunks, RESEARCH_LIMIT)
 
 
+def lecture_evidence_errors(items: list[LectureItem], passages: list[SourcePage]) -> list[str]:
+    def compact(value: str) -> str:
+        return "".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+    evidence: dict[int, list[str]] = {}
+    for passage in passages:
+        evidence.setdefault(passage.page, []).append(compact(passage.markdown))
+    errors = []
+    if len({item.id for item in items}) != len(items):
+        errors.append("lecture_items의 ID는 중복될 수 없습니다.")
+    for item in items:
+        quote = compact(item.quote)
+        if len(quote) < 4 or not any(quote in text for text in evidence.get(item.page, [])):
+            errors.append(f"{item.id}: p.{item.page} 발췌에 있는 문구를 quote에 그대로 쓰세요.")
+    return errors
+
+
+def lecture_mapping_errors(items: list[LectureItem], outline) -> list[str]:
+    required = [item.id for item in items]
+    assigned = list(dict.fromkeys(item_id for scene in outline for item_id in scene.lecture_item_ids))
+    missing = set(required) - set(assigned)
+    unknown = set(assigned) - set(required)
+    errors = []
+    if missing:
+        details = ", ".join(f"{item.id} p.{item.page} {item.statement}" for item in items if item.id in missing)
+        errors.append(f"필수 강의 항목이 빠졌습니다: {details}")
+    if unknown:
+        errors.append(f"없는 강의 항목 ID: {sorted(unknown)}")
+    if not missing and not unknown and assigned != required:
+        errors.append(f"필수 강의 항목의 첫 설명 순서를 따르세요: {required}")
+    return errors
+
+
 def researcher(cfg: dict, llm: LLM, job: Job, concept: str, pages: list[SourcePage]) -> Research:
     if _mode(cfg, "researcher") == "stub":
         if concept.strip() == "스택":
@@ -156,7 +191,7 @@ def researcher(cfg: dict, llm: LLM, job: Job, concept: str, pages: list[SourcePa
                 continue
             if f.source not in allowed_sources:
                 errs.append(f"{f.id}: source '{f.source}'가 잘못됐습니다. 발췌에 있는 'p.페이지번호' 또는 '개념지식'을 쓰세요.")
-        return errs
+        return errs + lecture_evidence_errors(r.lecture_items, passages)
 
     user = (f"개념: {concept}\n\n{knowledge_brief(concept, with_analogies=False)}\n\n"
             f"참고자료 발췌 (페이지 번호: {sorted(valid_pages)}):\n{excerpt}")
@@ -237,7 +272,17 @@ def outliner(cfg: dict, llm: LLM, job: Job, research: Research, memory: AnalogyM
         return _finish_outline(plan, research, memory)
 
     key = concept_key(concept)
-    remembered = memory.get(key)
+    review_lecture = not research.lecture_items or research.lecture_coverage_uncertain
+    excerpt, evidence = ("", [])
+    if review_lecture:
+        if job.has("research_passages"):
+            excerpt, evidence = _format_excerpt(job.load_list("research_passages", SourcePage), 6500)
+        elif job.has("pages"):
+            pages = job.load_list("pages", SourcePage)
+            relevant = _pages_mentioning(concept, pages) or pages
+            excerpt, evidence = _format_excerpt(passage_chunks(relevant), 6500)
+    source_driven = bool(research.lecture_items or evidence)
+    remembered = None if source_driven else memory.get(key)
     taken = {_norm_analogy(v["analogy"]): v["concept"] for k, v in memory.all().items() if k != key}
     fact_ids = {f.id for f in research.facts}
     core_ids = {f.id for f in research.facts if f.importance == 3}
@@ -262,6 +307,16 @@ def outliner(cfg: dict, llm: LLM, job: Job, research: Research, memory: AnalogyM
         if bad := used - fact_ids:
             errs.append(f"없는 fact id를 썼습니다: {sorted(bad)}. 조사 결과의 id만 쓰세요.")
         # 사람이 수정을 요청했으면 그 요청이 우선이다(예: "임베딩은 빼 줘"로 핵심 사실을 일부러 빼는 경우).
+        chosen = p.lecture_items or research.lecture_items
+        if p.lecture_items and p.lecture_items != research.lecture_items:
+            retained = [item for item in p.lecture_items if item.id in {r.id for r in research.lecture_items}]
+            if retained != research.lecture_items or not evidence:
+                errs.append("조사에서 확인한 필수 강의 항목과 순서는 유지하세요.")
+            else:
+                errs += lecture_evidence_errors(
+                    [item for item in p.lecture_items if item not in research.lecture_items], evidence,
+                )
+        errs += lecture_mapping_errors(chosen, p.outline)
         errs += check_mnemonic(p.mnemonic)
         if (missing := core_ids - used) and not feedback:
             errs.append(f"핵심 사실(importance 3) {sorted(missing)}이 개요에 빠졌습니다.")
@@ -271,20 +326,26 @@ def outliner(cfg: dict, llm: LLM, job: Job, research: Research, memory: AnalogyM
 
     user = (f"{outline_example_text(concept)}"
             f"조사 결과:\n{research.model_dump_json(indent=2)}\n\n"
-            f"{knowledge_brief(concept, memory)}")
+            f"{knowledge_brief(concept, None if source_driven else memory, with_analogies=not source_driven)}")
+    if evidence:
+        user += ("\n\n강의 필수 항목을 확인할 발췌:\n" + excerpt
+                 + "\n자료가 명시한 단계나 요구 사항을 확인해, 누락된 필수 항목이 있을 때만 lecture_items를 보충하세요.")
     if feedback:
         user += f"\n\n이전 개요:\n{previous.model_dump_json(indent=2) if previous else '(없음)'}"
         user += f"\n\n사람의 수정 요청(feedback): {feedback}"
         if remembered:
             user += f"\n(비유는 '{remembered['analogy']}'로 고정되어 있어 바꿀 수 없다. 나머지를 고친다.)"
     plan = llm.structured(job, "outliner", prompt("outliner"), user, Plan, validate=check)
-    return _finish_outline(plan, research, memory)
+    return _finish_outline(plan, research, memory, use_memory=not source_driven)
 
 
-def _finish_outline(plan: Plan, research: Research, memory: AnalogyMemory) -> Plan:
+def _finish_outline(plan: Plan, research: Research, memory: AnalogyMemory, *, use_memory: bool = True) -> Plan:
     """같은 개념에는 같은 비유(기억이 있으면 코드로 강제), 근거 페이지는 개요가 쓴 사실에서 계산."""
-    remembered = memory.get(concept_key(plan.concept))
-    update: dict = {"source_pages": research.pages([f for s in plan.outline for f in s.fact_ids]),
+    remembered = memory.get(concept_key(plan.concept)) if use_memory else None
+    lecture_items = plan.lecture_items or research.lecture_items
+    used_pages = set(research.pages([f for s in plan.outline for f in s.fact_ids]))
+    update: dict = {"source_pages": sorted(used_pages | {item.page for item in lecture_items}),
+                    "lecture_items": lecture_items,
                     "analogy_is_new": bool(plan.analogy) and not remembered, "analogy_approved": False}
     if remembered:
         update |= {"analogy": remembered["analogy"], "analogy_breaks": remembered.get("breaks")}
@@ -430,7 +491,8 @@ def direct_script(cfg: dict, llm: LLM, job: Job, research: Research,
                 if not scene.narration.strip() or any(c in scene.narration for c in NARRATION_BANNED):
                     errs.append(f"{i}장 내레이션을 확인하세요. {BANNED_MSG}")
             lines = [sc.narration for sc in draft.scenes]
-            return errs + check_script(lines, pronounce=cfg.get("tts", {}).get("pronounce"))
+            return errs + lecture_mapping_errors(research.lecture_items, draft.scenes) + check_script(
+                lines, pronounce=cfg.get("tts", {}).get("pronounce"))
 
         user = research.model_dump_json() + "\n" + exemplars_text(research.concept)
         if previous:
@@ -440,10 +502,11 @@ def direct_script(cfg: dict, llm: LLM, job: Job, research: Research,
         draft = llm.structured(job, "scriptwriter", prompt("direct_writer"), user, DirectDraft, validate=check)
 
     outline = [OutlineScene(scene_id=s.scene_id, purpose=s.visual_intent, points=[s.narration],
-                            fact_ids=s.fact_ids, visual_idea=s.visual_intent) for s in draft.scenes]
+                            fact_ids=s.fact_ids, visual_idea=s.visual_intent, lecture_item_ids=s.lecture_item_ids) for s in draft.scenes]
     plan = Plan(concept=research.concept, key_message=draft.key_message, scope=research.core_idea,
-                example=draft.example, num_scenes=len(outline), outline=outline,
-                source_pages=research.pages([fid for s in outline for fid in s.fact_ids]))
+                example=draft.example, num_scenes=len(outline), outline=outline, lecture_items=research.lecture_items,
+                source_pages=sorted(set(research.pages([fid for s in outline for fid in s.fact_ids]))
+                                    | {item.page for item in research.lecture_items}))
     script = Script(concept=research.concept, scenes=[
         ScriptScene(scene_id=s.scene_id, narration=s.narration, visual_intent=s.visual_intent) for s in draft.scenes])
     return plan, script
@@ -502,41 +565,12 @@ def scriptwriter(cfg: dict, llm: LLM, job: Job, plan: Plan, research: Research,
 SCENE_MAX_CHARS = 75  # 장 하나 약 11.5초. 넘으면 화면 하나가 오래 멈춘 것처럼 늘어진다
 
 
-def length_targets(lens: dict[int, int], budget: dict[int, int], target: int) -> dict[int, int]:
-    """다시 쓸 장과 목표 글자 수. 전체는 target ±10% 안, 장 하나는 SCENE_MAX_CHARS 이하면 된다(빈 dict).
-    넘친(모자란) 만큼만, 예산보다 가장 긴(짧은) 장부터 나눠 고친다. 나머지 장은 그대로 둔다."""
-    lo, hi = int(target * 0.9), int(target * 1.1)
-    goal = {sid: SCENE_MAX_CHARS - 5 for sid, n in lens.items() if n > SCENE_MAX_CHARS}  # 장 상한은 반드시
-    total = sum(lens.values()) - sum(lens[s] - g for s, g in goal.items())
-    if total > hi:  # 상한과 목표의 가운데까지 줄인다(모델이 글자 수를 정확히 못 맞추니 여유를 둔다)
-        need = total - (hi + target) // 2
-        order = sorted((s for s in lens if s not in goal), key=lambda s: (lens[s] - budget.get(s, 0), lens[s]), reverse=True)
-        for s in order:
-            if need < 5:  # 가운데보다 몇 자 남아도 범위 안이다. 한두 글자만 줄이라고 하지 않는다
-                break
-            room = min(max(lens[s] - budget.get(s, 0), 6), round(lens[s] * 0.35))  # 한 장을 3분의 1 넘게 깎지 않는다
-            cut = min(max(need, 5), room, lens[s] - 25)
-            if cut >= 5:
-                goal[s], need = lens[s] - cut, need - cut
-    elif total < lo:
-        need = (lo + target) // 2 - total
-        order = sorted((s for s in lens if s not in goal), key=lambda s: (budget.get(s, 0) - lens[s], -lens[s]), reverse=True)
-        for s in order:
-            if need < 5:
-                break
-            add = min(need, max(budget.get(s, 0) - lens[s], 8) + 8, SCENE_MAX_CHARS - 5 - lens[s])
-            if add >= 5:
-                goal[s], need = lens[s] + add, need - add
-    return goal
-
-
-def fit_length(cfg: dict, llm: LLM, job: Job, plan: Plan, script: Script, rounds: int = 3) -> Script:
+def fit_length(cfg: dict, llm: LLM, job: Job, plan: Plan, script: Script, rounds: int = 1) -> Script:
     """대본 길이 맞추기: 고른 장만 목표 글자 수로 다시 쓰게 하고, 코드가 그 장만 바꿔 끼운다."""
-    budget = scene_budgets(plan)
     pron = cfg.get("tts", {}).get("pronounce")
     for r in range(rounds):
         narr = {s.scene_id: s.narration for s in script.scenes}
-        goal = length_targets({k: len(v) for k, v in narr.items()}, budget, plan.target_chars)
+        goal = {sid: SCENE_MAX_CHARS - 5 for sid, text in narr.items() if len(text) > SCENE_MAX_CHARS}
         if not goal:
             return script
         log.info("대본 길이 맞추기 %d: 전체 %d자 → 고칠 장 %s", r + 1, script.total_chars,
@@ -562,23 +596,30 @@ def fit_length(cfg: dict, llm: LLM, job: Job, plan: Plan, script: Script, rounds
         new = {x.scene_id: x.narration for x in fx.scenes}
         script = script.model_copy(update={"scenes": [s.model_copy(update={"narration": new.get(s.scene_id, s.narration)})
                                                      for s in script.scenes]})
-    narr = {s.scene_id: s.narration for s in script.scenes}
-    if goal := length_targets({k: len(v) for k, v in narr.items()}, budget, plan.target_chars):
-        raise ValueError(f"대본 길이를 {rounds}번 고쳐도 맞추지 못했습니다: 전체 {script.total_chars}자"
-                         f"(목표 {plan.target_chars}자 ±10%), 장별 {[len(n) for n in narr.values()]}, 남은 고칠 장 {sorted(goal)}")
+    if not int(plan.target_chars * .9) <= script.total_chars <= int(plan.target_chars * 1.1):
+        log.warning("대본 %s자가 글자 수 목표 %s자와 달라 음성 합성 단계에서 실제 재생 시간을 확인합니다.",
+                    script.total_chars, plan.target_chars)
     return script
 
 
 # ---------------- Reviewer (편집장) ----------------
 def repair_facts(cfg: dict, llm: LLM, job: Job, plan: Plan, script: Script,
-                 errors: list[FactIssue], feedback: str | None) -> Script | None:
-    targets = {error.scene_id for error in errors}
+                 errors: list[FactIssue], feedback: str | None,
+                 missing_ids: list[str] | None = None) -> Script | None:
+    missing = set(missing_ids or [])
+    item_scene = {key: scene.scene_id for scene in reversed(plan.outline) for key in scene.lecture_item_ids}
+    if missing - item_scene.keys():
+        return None
+    targets = {error.scene_id for error in errors} | {item_scene[key] for key in missing}
+    missing_notes = [{"scene_id": item_scene[item.id], **item.model_dump()}
+                     for item in plan.lecture_items if item.id in missing]
     if not targets.issubset({scene.scene_id for scene in script.scenes}):
         return None
     user = (f"대본 전체: {script.model_dump_json()}\n"
             f"편집장이 원문과 대조한 오류: {[e.model_dump() for e in errors]}\n"
+            f"빠진 필수 강의 항목: {missing_notes}\n"
             f"사람 요청: {feedback or ''}\n"
-            "지적된 장면의 사실 오류만 바로잡고 앞뒤 연결과 기존 길이를 유지하세요. "
+            "지적된 장면의 사실 오류와 필수 내용 누락만 고치고 앞뒤 연결과 기존 길이를 유지하세요. "
             "고친 장면의 scene_id와 narration만 반환하세요.")
     try:
         fixes = llm.structured(job, "scriptwriter", prompt("scriptwriter"), user, NarrationFixes, retries=0)
@@ -593,8 +634,6 @@ def repair_facts(cfg: dict, llm: LLM, job: Job, plan: Plan, script: Script,
     scenes = [s.model_copy(update={"narration": updates[s.scene_id]}) if s.scene_id in updates else s
               for s in script.scenes]
     updated = script.model_copy(update={"scenes": scenes})
-    if not job.has("direct") and not int(plan.target_chars * .9) <= updated.total_chars <= int(plan.target_chars * 1.1):
-        return None
     if check_script([s.narration for s in scenes], plan.mnemonic, cfg.get("tts", {}).get("pronounce")):
         return None
     return updated
@@ -628,7 +667,11 @@ def reviewer(cfg: dict, llm: LLM, job: Job, plan: Plan, script: Script, pages: l
     if job.has("direct"):
         user += (f"\n직접 집필 대본이다. 위 장면 목록은 집필 결과에서 파생됐다. "
                  f"outline_fit은 조사 전달 목표에 비춰 평가한다: {plan.scope}")
-    return llm.structured(job, "reviewer", prompt("reviewer"), user, ScriptReview)
+    def check(review: ScriptReview) -> list[str]:
+        unknown = set(review.missing_lecture_item_ids) - {item.id for item in plan.lecture_items}
+        return [f"없는 필수 강의 항목 ID: {sorted(unknown)}"] if unknown else []
+
+    return llm.structured(job, "reviewer", prompt("reviewer"), user, ScriptReview, validate=check)
 
 
 def review_to_feedback(review: ScriptReview, human_feedback: str | None) -> str:
@@ -680,7 +723,11 @@ def storyboarder(cfg: dict, llm: LLM, job: Job, plan: Plan, script: Script,
             f"확정된 대본:\n{json.dumps(scenes, ensure_ascii=False, indent=2)}\n\n"
             f"콘티를 짤 장면 scene_id: {targets}")
     image_limit = max(0, min(2, cfg.get("illustration", {}).get("max_per_video", 0))) if html else 0
-    user += f"\n삽화 후보 상한: 영상 전체 최대 {image_limit}장. 기본 후보는 첫 훅 장면."
+    user += f"\n삽화 후보 상한: 영상 전체 최대 {image_limit}장. 상한이 1 이상이면 첫 훅에 새 삽화 명세를 반드시 쓴다. 본문 삽화는 필요할 때만 쓴다."
+    if image_limit:
+        from app.render.illustration import gallery
+
+        user += "\n사용 가능한 갤러리 ID: " + ", ".join(gallery())
     if feedback:
         user += (f"\n\n이전 콘티(previous):\n{previous.model_dump_json(indent=2) if previous else '(없음)'}"
                  f"\n\n수정 요청(feedback):\n{json.dumps(feedback, ensure_ascii=False) if isinstance(feedback, dict) else feedback}")

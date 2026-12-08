@@ -25,11 +25,12 @@ export type StageRow = { key: string; label: string; status: StageStatus };
 
 export type Fact = { id: string; statement: string; kind: string; source: string; importance: number };
 export type Research = { concept: string; core_idea: string; summary: string; facts: Fact[]; gaps: string[] };
-export type OutlineScene = { scene_id: number; purpose: string; points: string[]; fact_ids: string[] };
+export type LectureItem = { id: string; statement: string; page: number; quote: string };
+export type OutlineScene = { scene_id: number; purpose: string; points: string[]; fact_ids: string[]; lecture_item_ids?: string[] };
 export type Plan = {
   concept: string; key_message: string; scope: string; analogy: string | null; analogy_breaks: string | null;
   analogy_is_new: boolean; mnemonic: string[]; example: string; num_scenes: number; target_chars: number;
-  outline: OutlineScene[];
+  outline: OutlineScene[]; lecture_items?: LectureItem[];
 };
 export type ScriptScene = { scene_id: number; narration: string; visual_intent: string };
 export type Script = { concept: string; scenes: ScriptScene[] };
@@ -37,11 +38,12 @@ export type ReviewIssue = { scene_id: number; aspect: string; severity: "must" |
 export type FactIssue = { scene_id: number; sentence: string; grounding: "source" | "model_knowledge" | "error"; note: string };
 export type Review = {
   hook: number; clarity: number; flow: number; outline_fit: number; summary: string;
-  issues: ReviewIssue[]; hook_alternatives: string[]; fact_issues: FactIssue[];
+  issues: ReviewIssue[]; hook_alternatives: string[]; fact_issues: FactIssue[]; missing_lecture_item_ids?: string[];
 };
 export type Shot = {
   scene_id: number; relation: { type: string; statement: string }; layout: string; focus: string;
   build: { at_word: string; what: string }[]; carry: string;
+  object_motions?: { name: string; beat_index: number | null }[];
   rewrite: { old: string; new: string; reason: string } | null;
 };
 export type Storyboard = { concept: string; example_on_screen: string; shots: Shot[] };

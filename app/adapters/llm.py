@@ -83,10 +83,10 @@ class LLM:
             raise BudgetExceeded(f"영상 1편 예산 ${limit}를 넘었습니다 (현재 ${job.total_cost():.3f}).")
 
     def generate_illustration(self, job: Job, model: str, text: str, reference: bytes,
-                              style_reference: bytes | None = None) -> bytes:
+                              style_references: tuple[bytes, ...] = ()) -> bytes:
         self._check_budget(job)
         content = [{"type": "text", "text": text}]
-        for frame in (style_reference, reference):
+        for frame in (*style_references, reference):
             if frame:
                 url = "data:image/png;base64," + base64.b64encode(frame).decode("ascii")
                 content.append({"type": "image_url", "image_url": {"url": url}})

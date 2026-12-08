@@ -1,0 +1,191 @@
+<template>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+
+    #c1-root {
+      position: absolute;
+      inset: 0;
+      font-family: 'Pretendard', sans-serif;
+      color: #1D2130;
+      word-break: keep-all;
+      overflow: hidden;
+    }
+
+    #c1-stage {
+      position: absolute;
+      left: 80px;
+      right: 140px;
+      top: 250px;
+      height: 1070px;
+      transform-origin: center center;
+    }
+
+    .c1-card {
+      background-color: #FFFEFA;
+      border: 6px solid #1D2130;
+      border-radius: 28px;
+      box-shadow: 0 16px 0 0 rgba(160, 128, 84, 0.25);
+    }
+
+    .c1-user-card {
+      background-color: #2B2F3D;
+      color: #FFFEFA;
+      border: 6px solid #1D2130;
+      border-radius: 28px;
+      box-shadow: 0 16px 0 0 rgba(29, 33, 48, 0.3);
+    }
+  </style>
+
+  <div id="c1-root">
+    <div id="c1-stage">
+
+      <!-- 사무실 책상 배경 요소 (서랍장, 유리벽) -->
+      <svg width="860" height="1070" viewBox="0 0 860 1070" style="position: absolute; left: 0; top: 0; overflow: visible;">
+
+        <!-- 책상 상판 -->
+        <path d="M 20 850 L 840 850 L 820 900 L 40 900 Z" fill="#E6DED0" stroke="#1D2130" stroke-width="6" stroke-linejoin="round" />
+        <rect x="60" y="900" width="80" height="120" fill="#EFE7D9" stroke="#1D2130" stroke-width="6" rx="10" />
+        <rect x="720" y="900" width="80" height="120" fill="#EFE7D9" stroke="#1D2130" stroke-width="6" rx="10" />
+
+        <!-- 뒷배경 유리벽 / 잠긴 서랍 존 (오후 5.45초 등장) -->
+        <g id="c1-locked-zone" opacity="0" transform="translate(480, 80)">
+          <rect x="0" y="0" width="340" height="500" fill="#CFC5B3" stroke="#1D2130" stroke-width="6" rx="20" />
+          <rect x="20" y="20" width="300" height="460" fill="#EFE7D9" stroke="#1D2130" stroke-width="6" rx="12" />
+
+          <!-- 유리벽 X자 문양 -->
+          <path d="M 20 20 L 320 480 M 320 20 L 20 480" stroke="#B9A88C" stroke-width="8" stroke-linecap="round" />
+
+          <!-- 잠긴 서랍 / 휴가 규정집 바인더 -->
+          <g id="c1-binder" transform="translate(50, 60)">
+            <rect x="0" y="0" width="200" height="260" fill="#E2505A" stroke="#1D2130" stroke-width="6" rx="14" />
+            <rect x="20" y="30" width="160" height="40" fill="#FFFEFA" stroke="#1D2130" stroke-width="5" rx="8" />
+            <text x="45" y="57" font-size="22" font-weight="800" fill="#1D2130">휴가 규정집</text>
+            <!-- 자물쇠 아이콘 -->
+            <g transform="translate(75, 120)">
+              <rect x="0" y="20" width="50" height="45" fill="#F6C453" stroke="#1D2130" stroke-width="5" rx="8" />
+              <path d="M 12 20 V 10 A 13 13 0 0 1 38 10 V 20" fill="none" stroke="#1D2130" stroke-width="5" stroke-linecap="round" />
+              <circle cx="25" cy="40" r="5" fill="#1D2130" />
+            </g>
+          </g>
+
+          <!-- 자물쇠 경고 뱃지 -->
+          <g id="c1-lock-badge" transform="translate(140, 400)">
+            <circle cx="30" cy="30" r="35" fill="#E2505A" stroke="#1D2130" stroke-width="6" />
+            <path d="M 15 15 L 45 45 M 45 15 L 15 45" stroke="#FFFEFA" stroke-width="8" stroke-linecap="round" />
+          </g>
+        </g>
+
+        <!-- AI 로봇 캐릭터 -->
+        <g id="c1-ai-robot" transform="translate(520, 520)">
+          <!-- 안테나 -->
+          <path d="M 70 -50 V -90" stroke="#1D2130" stroke-width="6" stroke-linecap="round" />
+          <circle cx="70" cy="-100" r="16" fill="#F6C453" stroke="#1D2130" stroke-width="6" />
+
+          <!-- 로봇 몸체 -->
+          <rect x="10" y="-50" width="120" height="110" fill="#FFFEFA" stroke="#1D2130" stroke-width="6" rx="28" />
+
+          <!-- 로봇 눈 (빛나는 LED 느낌) -->
+          <circle cx="50" cy="-5" r="10" fill="#1D2130" />
+          <circle cx="90" cy="-5" r="10" fill="#1D2130" />
+
+          <!-- 입 (기본) -->
+          <path id="c1-robot-mouth" d="M 55 25 Q 70 35 85 25" fill="none" stroke="#1D2130" stroke-width="5" stroke-linecap="round" />
+
+          <!-- AI 물음표 (2.09초 등장) -->
+          <g id="c1-question-mark" opacity="0" transform="translate(120, -110)">
+            <circle cx="25" cy="25" r="35" fill="#FCEBC4" stroke="#1D2130" stroke-width="6" />
+            <text x="12" y="38" font-size="44" font-weight="800" fill="#1D2130">?</text>
+          </g>
+        </g>
+
+        <!-- 사용자 질문 말풍선 (0.40초 등장) -->
+        <g id="c1-user-bubble" opacity="0" transform="translate(40, 100)">
+          <rect x="0" y="0" width="460" height="130" class="c1-user-card" />
+          <text x="35" y="55" font-size="34" font-weight="700" fill="#FFFEFA">우리 회사 휴가 규정</text>
+          <text x="35" y="102" font-size="34" font-weight="700" fill="#FFFEFA">알려 줘!</text>
+          <!-- 말풍선 꼬리 -->
+          <path d="M 80 130 L 100 170 L 130 130 Z" fill="#2B2F3D" stroke="#1D2130" stroke-width="6" stroke-linejoin="round" />
+        </g>
+
+        <!-- AI 엉뚱한 답변 말풍선 (2.95초 등장) -->
+        <g id="c1-ai-bubble" opacity="0" transform="translate(80, 310)">
+          <rect x="0" y="0" width="520" height="150" class="c1-card" />
+          <text x="35" y="55" font-size="32" font-weight="700" fill="#1D2130">보통 연차는 15일이고</text>
+          <text x="35" y="105" font-size="32" font-weight="700" fill="#1D2130">하계 휴가는 없어요?</text>
+          <!-- 말풍선 꼬리 -->
+          <path d="M 400 0 L 420 -35 L 440 0 Z" fill="#FFFEFA" stroke="#1D2130" stroke-width="6" stroke-linejoin="round" />
+
+          <!-- 빨간 X 도장 (3.96초 등장) -->
+          <g id="c1-red-cross" opacity="0" transform="translate(380, 20) scale(0.5)">
+            <circle cx="60" cy="60" r="55" fill="#E2505A" stroke="#1D2130" stroke-width="6" />
+            <path d="M 35 35 L 85 85 M 85 35 L 35 85" stroke="#FFFEFA" stroke-width="12" stroke-linecap="round" />
+          </g>
+        </g>
+
+      </svg>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    // 0. 카메라 미세 줌인 (전체 연출감 부여)
+    tl.to("#c1-stage", { scale: 1.04, duration: 7.3, ease: "none" }, 0);
+
+    // 1. 사용자 질문 등장 (0.40초)
+    tl.fromTo("#c1-user-bubble",
+      { opacity: 0, y: 30, scale: 0.9 },
+      { opacity: 1, y: 0, scale: 1, duration: 0.4, ease: "back.out(1.7)" },
+      0.40
+    );
+
+    // 2. AI 갸웃 + 물음표 팝업 (2.09초)
+    tl.to("#c1-ai-robot", { rotation: 12, transformOrigin: "bottom center", duration: 0.3, ease: "power1.out" }, 2.09);
+    tl.fromTo("#c1-question-mark",
+      { opacity: 0, scale: 0, rotation: -20 },
+      { opacity: 1, scale: 1, rotation: 0, duration: 0.4, ease: "back.out(2)" },
+      2.09
+    );
+
+    // 3. 엉뚱한 답변 말풍선 등장 (2.95초 ~ 3.49초)
+    tl.to("#c1-ai-robot", { rotation: 0, duration: 0.3, ease: "power1.inOut" }, 2.95);
+    tl.to("#c1-question-mark", { opacity: 0, scale: 0, duration: 0.2 }, 2.95);
+
+    tl.fromTo("#c1-ai-bubble",
+      { opacity: 0, y: 20, scale: 0.9 },
+      { opacity: 1, y: 0, scale: 1, duration: 0.4, ease: "back.out(1.7)" },
+      2.95
+    );
+
+    // 4. 엉뚱하게 / 답하죠 (3.96초 ~ 4.49초): 빨간 X 도장 쾅!
+    tl.fromTo("#c1-red-cross",
+      { opacity: 0, scale: 2, rotation: -30 },
+      { opacity: 1, scale: 1, rotation: 0, duration: 0.3, ease: "power3.in" },
+      3.96
+    );
+
+    // 5. 배운 적 없는 자료 (5.45초 ~ 6.49초): 유리벽 및 잠긴 규정집 슬라이드인
+    tl.fromTo("#c1-locked-zone",
+      { opacity: 0, x: 50 },
+      { opacity: 1, x: 0, duration: 0.5, ease: "power2.out" },
+      5.45
+    );
+
+    // 자물쇠 흔들림 연출
+    tl.fromTo("#c1-lock-badge",
+      { rotation: -10 },
+      { rotation: 10, repeat: 3, yoyo: true, duration: 0.1, ease: "power1.inOut" },
+      6.00
+    );
+
+    // 6. 7.30초에 무대 전체 페이드아웃 및 블러 퇴장 (0.2초간)
+    tl.to("#c1-stage", {
+      opacity: 0,
+      filter: "blur(10px)",
+      duration: 0.2,
+      ease: "power2.in"
+    }, 7.30);
+
+    window.__timelines["c1"] = tl;
+  </script>
+</template>

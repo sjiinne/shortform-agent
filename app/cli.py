@@ -65,8 +65,10 @@ class TerminalApprover:
                 print(f"  · 장면 {i.scene_id} [{i.aspect}] {i.problem} → {i.suggestion}")
             for h in review.hook_alternatives:
                 print(f"  · 훅 후보: {h}")
-        if self.auto and report.has_errors:
-            print("→ 사실 오류가 남아 대본 승인 대기. 자동 승인 옵션 없이 resume 하세요.")
+        if report.missing_lecture_item_ids:
+            print(f"  ! 누락된 필수 강의 항목: {', '.join(report.missing_lecture_item_ids)}")
+        if self.auto and (report.has_errors or report.missing_lecture_item_ids):
+            print("→ 사실 오류 또는 필수 내용 누락이 남아 대본 승인 대기. 자동 승인 옵션 없이 resume 하세요.")
             return "wait", ""
         if self.auto:
             print("→ 자동 승인")
@@ -91,6 +93,10 @@ class TerminalApprover:
             print(f"    구도 {sh.layout}{head} | 주인공: {sh.focus}")
             for b in sh.build:
                 print(f"      · '{b.at_word}' → {b.what}")
+            for motion in sh.object_motions:
+                index = motion.beat_index
+                when = sh.build[index].at_word if index is not None and index < len(sh.build) else "장면 시작"
+                print(f"      · {motion.name} 움직임 ({when})")
             if sh.carry:
                 print(f"    이어짐: {sh.carry}")
             if sh.rewrite:

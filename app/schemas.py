@@ -29,6 +29,13 @@ class ResearchFact(BaseModel):
     importance: int = Field(2, ge=1, le=3, description="3=핵심, 2=있으면 좋음, 1=참고")
 
 
+class LectureItem(BaseModel):
+    id: str = Field(pattern=r"^L[1-9][0-9]*$")
+    statement: str = Field(min_length=1, max_length=220)
+    page: int = Field(ge=1)
+    quote: str = Field(min_length=4, max_length=220, description="해당 페이지에서 그대로 옮긴 짧은 근거")
+
+
 class Research(BaseModel):
     """1단계 Researcher 출력: 자료조사·정보정리·핵심 내용 파악."""
 
@@ -36,6 +43,8 @@ class Research(BaseModel):
     core_idea: str = Field(description="이 개념의 핵심을 한 문장으로")
     summary: str = Field(description="자료에서 파악한 내용 요약, 3~5문장")
     facts: list[ResearchFact]
+    lecture_items: list[LectureItem] = Field(default_factory=list, max_length=8, description="강의가 명시한 필수 항목을 원래 순서대로")
+    lecture_coverage_uncertain: bool = False
     prerequisites: list[str] = Field(default_factory=list, description="이해에 필요한 전제 개념")
     gaps: list[str] = Field(default_factory=list, description="자료에 없거나 불확실해서 영상에서 피해야 할 것")
 
@@ -74,6 +83,7 @@ class OutlineScene(BaseModel):
     purpose: str = Field(description="이 장면의 역할: 훅, 정의, 비유, 동작 설명, 오해 바로잡기, 정리 등")
     points: list[str] = Field(description="이 장면에서 말할 핵심. 보통 1개, 많아야 2개. 짧은 구절로")
     fact_ids: list[str] = Field(default_factory=list, description="근거로 쓰는 Research.facts의 id")
+    lecture_item_ids: list[str] = Field(default_factory=list, description="이 장면에서 실제 설명할 필수 강의 항목 ID")
     visual_idea: str = Field("", description="화면 아이디어 한 줄")
 
 
@@ -93,6 +103,7 @@ class Plan(BaseModel):
     is_simple: bool = Field(False, description="간단한 개념이면 40초 미만도 허용")
     target_chars: int = Field(380, description="내레이션 목표 글자 수")
     outline: list[OutlineScene] = Field(default_factory=list)
+    lecture_items: list[LectureItem] = Field(default_factory=list, max_length=8)
     source_pages: list[int] = Field(default_factory=list, description="시스템이 개요의 fact_ids에서 채운다")
     analogy_is_new: bool = Field(False, description="시스템이 채운다. 비유 기억에 없던 새 비유인지")
     analogy_approved: bool = Field(False, description="시스템이 채운다. 사람이 개요를 승인하면 True")
@@ -105,6 +116,7 @@ class ScriptScene(BaseModel):
 
 
 class DirectScene(ScriptScene):
+    lecture_item_ids: list[str] = Field(default_factory=list)
     fact_ids: list[str] = Field(min_length=1)
 
 
@@ -161,12 +173,14 @@ class ScriptReview(BaseModel):
     summary: str = Field(description="총평 한두 문장")
     issues: list[ReviewIssue] = Field(default_factory=list)
     hook_alternatives: list[str] = Field(default_factory=list, description="더 나은 첫 문장 후보 최대 3개")
+    missing_lecture_item_ids: list[str] = Field(default_factory=list, description="실제 내레이션에서 빠지거나 뜻이 흐려진 필수 강의 항목 ID")
     fact_issues: list["FactIssue"] = Field(
         default_factory=list, description="팩트체크: 참고자료에 근거가 없는 문장(model_knowledge)이나 틀린 문장(error)")
 
     def passed(self, threshold: int = 4) -> bool:
         """점수가 모두 기준 이상이고, 반드시 고쳐야 할(must) 지적과 사실 오류(error)가 없어야 통과."""
         return (min(self.hook, self.clarity, self.flow, self.outline_fit) >= threshold
+                and not self.missing_lecture_item_ids
                 and not any(i.severity == "must" for i in self.issues)
                 and not any(f.grounding == "error" for f in self.fact_issues))
 
@@ -182,6 +196,7 @@ class FactReport(BaseModel):
     """FactChecker 출력."""
 
     issues: list[FactIssue] = Field(default_factory=list)
+    missing_lecture_item_ids: list[str] = Field(default_factory=list)
 
     @property
     def has_errors(self) -> bool:
@@ -239,7 +254,30 @@ class Rewrite(BaseModel):
 
 class IllustrationBrief(BaseModel):
     subject: str = Field(min_length=1, max_length=240, description="삽화에 실제로 그릴 핵심 소재와 배치")
+    reference_ids: list[str] = Field(default_factory=list, max_length=2, description="화풍 또는 구도가 맞는 갤러리 이미지 ID")
+    reuse_reference_id: str = Field("", max_length=40, description="기존 이미지 내용과 고정 글자까지 정확히 맞을 때 그대로 쓸 갤러리 ID")
+    focal_detail: str = Field("", max_length=160, description="시청자가 첫눈에 읽어야 할 시각 단서 하나")
+    generation_reason: str = Field("", max_length=240, description="템플릿으로 전달하기 어려운 단서와 삽화가 추가하는 정보")
     continuity: str = Field("", max_length=300, description="다음 장면과 이어지는 요소의 색·형태·방향, 그리고 HTML 합성 여부")
+
+
+class ObjectPosition(BaseModel):
+    x: int = Field(ge=140, le=940, description="물체 중심 x, 1080px 기준")
+    y: int = Field(ge=180, le=1280, description="물체 중심 y, 1920px 기준")
+
+
+class ObjectMotion(BaseModel):
+    """한 장면의 독립 SVG 소품과 이동."""
+
+    name: str = Field(min_length=1, max_length=60)
+    shape: Literal["phone", "laptop", "document", "folder", "book", "robot", "search", "parcel", "desk", "paper_sheet"]
+    start: ObjectPosition
+    end: ObjectPosition
+    beat_index: int | None = Field(None, ge=0, le=4, description="0부터 세는 build 항목. null이면 장 시작")
+    starts_visible: bool = Field(False, description="동작이 시작되기 전에도 물체를 보일지")
+    size: int = Field(180, ge=80, le=760, description="SVG 물체 크기(px). 책상은 화면 폭의 약 65~70%까지 사용 가능")
+    duration_sec: float = Field(.65, ge=.2, le=1.5)
+    end_scale: float = Field(1, ge=.35, le=1.5)
 
 
 class Shot(BaseModel):
@@ -256,6 +294,7 @@ class Shot(BaseModel):
     build: list[BuildStep] = Field(default_factory=list, description="말하는 순간마다 쌓이는 순서, 2~5개")
     carry: str = Field("", description="앞 화면에서 이어지는 요소(같은 질문 카드 등). 없으면 빈칸")
     illustration: IllustrationBrief | None = None
+    object_motions: list[ObjectMotion] = Field(default_factory=list, max_length=3)
     rewrite: Rewrite | None = Field(None, description="보여줄 수 없는 문장이 있을 때만. build는 바뀐 문장 기준으로 쓴다")
 
 
@@ -276,6 +315,7 @@ class SceneSpec(BaseModel):
     template: str = Field(description="StackViz, TitleCard ... 또는 custom")
     params: dict[str, Any] = Field(default_factory=dict)
     beats: list[Beat] = Field(default_factory=list)
+    object_motions: list[ObjectMotion] = Field(default_factory=list, max_length=3)
     caption_keywords: list[str] = Field(default_factory=list)
     fallback_custom: str | None = None
 

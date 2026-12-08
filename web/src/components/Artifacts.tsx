@@ -37,6 +37,9 @@ export function OutlineView({ plan, job }: { plan: Plan; job: JobDetail }) {
             <div>
               <div className="purpose">{s.purpose}</div>
               <div>{s.points.join(" / ")}</div>
+              {(plan.lecture_items ?? []).filter((item) => s.lecture_item_ids?.includes(item.id)).map((item) => (
+                <div key={item.id} className="small" title={item.quote}>강의 {item.page}쪽 · {item.statement}</div>
+              ))}
               {s.fact_ids.length > 0 && (
                 <div className="facts">
                   {s.fact_ids.map((id) => (
@@ -95,6 +98,9 @@ export function ScriptView({ script, review, onHook }: { script: Script; review:
             <span className="muted small">{total}자 · 약 {secs(total)}초</span>
           </div>
           <div className="small">편집장: {review.summary}</div>
+          {!!review.missing_lecture_item_ids?.length && (
+            <div className="flag flag-bad">필수 강의 항목 누락 · {review.missing_lecture_item_ids.join(", ")}</div>
+          )}
         </div>
       )}
       <ol className="scenes">
@@ -170,6 +176,11 @@ export function StoryboardView({
                   ))}
                 </div>
               )}
+              {sh.object_motions?.map((motion, i) => (
+                <div className="muted small" key={i}>
+                  {motion.name} 움직임 · {motion.beat_index === null ? "장면 시작" : sh.build[motion.beat_index]?.at_word}
+                </div>
+              ))}
               {sh.rewrite && (
                 <label className="rewrite">
                   {onToggle && (

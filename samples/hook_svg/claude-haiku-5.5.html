@@ -1,0 +1,143 @@
+<template>
+  <style>
+  #c1-root { position: absolute; inset: 0; font-family: 'Pretendard', sans-serif; color: #1D2130; word-break: keep-all; }
+  #c1-stage { position: absolute; left: 80px; top: 250px; width: 860px; height: 1070px; transform-origin: 50% 50%; filter: blur(0px); }
+  #c1-scene, #c1-xlayer { position: absolute; left: 0; top: 0; width: 860px; height: 1070px; overflow: visible; }
+  #c1-xlayer { pointer-events: none; }
+  .c1-card { position: absolute; border-radius: 28px; background: #FFFEFA; color: #1D2130;
+    box-shadow: 0 3px 0 rgba(120,92,55,.10), 0 14px 0 -8px rgba(160,128,84,.20), 0 26px 40px rgba(107,82,50,.14); }
+  #c1-user { left: 200px; top: 40px; width: 620px; height: 130px; background: #2B2F3D; color: #FFFEFA;
+    display: flex; align-items: center; justify-content: center; font-size: 44px; font-weight: 700;
+    border-radius: 28px; box-shadow: 0 10px 0 -6px rgba(43,47,61,.18), 0 22px 36px rgba(29,33,48,.16); }
+  #c1-ai { left: 40px; top: 230px; width: 600px; height: 150px; opacity: 0; }
+  .c1-dots { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .c1-dot { display: inline-block; width: 22px; height: 22px; border-radius: 50%; background: #8A8173; margin: 0 8px; }
+  .c1-ans { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 42px; font-weight: 700; opacity: 0; }
+  </style>
+  <div id="c1-root">
+    <div id="c1-stage">
+
+      <svg id="c1-scene" viewBox="0 0 860 1070" xmlns="http://www.w3.org/2000/svg">
+        <!-- 책상 -->
+        <rect x="30" y="760" width="800" height="44" rx="22" fill="#CFC5B3" stroke="#B9A88C" stroke-width="4"/>
+        <rect x="80" y="800" width="28" height="230" rx="10" fill="#B9A88C"/>
+        <rect x="752" y="800" width="28" height="230" rx="10" fill="#B9A88C"/>
+
+        <!-- 잠긴 캐비닛(유리문) -->
+        <rect x="560" y="440" width="260" height="320" rx="24" fill="#E6DED0" stroke="#8A8173" stroke-width="6"/>
+
+        <!-- 휴가 규정집 바인더 -->
+        <g id="c1-binder" opacity="0">
+          <rect x="592" y="470" width="196" height="230" rx="16" fill="#B9A88C" stroke="#8A8173" stroke-width="6"/>
+          <rect x="592" y="470" width="40" height="230" rx="12" fill="#8A8173"/>
+          <rect x="632" y="500" width="130" height="150" rx="12" fill="#FFFEFA"/>
+          <text x="697" y="558" text-anchor="middle" font-size="36" font-weight="800" fill="#1D2130">휴가</text>
+          <text x="697" y="604" text-anchor="middle" font-size="36" font-weight="800" fill="#1D2130">규정집</text>
+        </g>
+
+        <!-- 유리 문 -->
+        <rect x="580" y="460" width="220" height="280" rx="14" fill="#FFFEFA" fill-opacity="0.35" stroke="#CFC5B3" stroke-width="4"/>
+
+        <!-- 자물쇠 -->
+        <g id="c1-lock">
+          <path d="M 676 712 V 694 A 14 14 0 0 1 704 694 V 712" fill="none" stroke="#1D2130" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="668" y="712" width="44" height="36" rx="8" fill="#F6C453" stroke="#E7A324" stroke-width="5"/>
+          <circle cx="690" cy="728" r="4" fill="#1D2130"/>
+        </g>
+
+        <!-- 로봇 -->
+        <g id="c1-robot" opacity="0">
+          <rect x="280" y="630" width="120" height="130" rx="30" fill="#2B2F3D"/>
+          <rect x="230" y="650" width="44" height="22" rx="11" fill="#2B2F3D"/>
+          <rect x="406" y="650" width="44" height="22" rx="11" fill="#2B2F3D"/>
+          <g id="c1-head">
+            <line x1="340" y1="480" x2="340" y2="440" stroke="#1D2130" stroke-width="6" stroke-linecap="round"/>
+            <circle cx="340" cy="428" r="14" fill="#F6C453" stroke="#E7A324" stroke-width="4"/>
+            <rect x="250" y="480" width="180" height="150" rx="40" fill="#FFFEFA" stroke="#1D2130" stroke-width="6" stroke-linejoin="round"/>
+            <g id="c1-eyes">
+              <circle cx="300" cy="545" r="14" fill="#1D2130"/>
+              <circle cx="380" cy="545" r="14" fill="#1D2130"/>
+            </g>
+            <path d="M 310 596 Q 340 616 370 596" fill="none" stroke="#1D2130" stroke-width="6" stroke-linecap="round"/>
+          </g>
+        </g>
+
+        <!-- 물음표 -->
+        <text id="c1-q" x="470" y="470" font-size="120" font-weight="800" fill="#F6C453" stroke="#1D2130" stroke-width="5" paint-order="stroke" opacity="0">?</text>
+      </svg>
+
+      <!-- 사용자 말풍선 -->
+      <div id="c1-user" class="c1-card">우리 회사 휴가 규정 알려 줘</div>
+
+      <!-- AI 말풍선 -->
+      <div id="c1-ai" class="c1-card">
+        <div id="c1-dots" class="c1-dots">
+          <span class="c1-dot"></span><span class="c1-dot"></span><span class="c1-dot"></span>
+        </div>
+        <div id="c1-answer" class="c1-ans">보통 연차는 15일이에요?</div>
+      </div>
+
+      <!-- 빨간 X 도장 -->
+      <svg id="c1-xlayer" viewBox="0 0 860 1070" xmlns="http://www.w3.org/2000/svg">
+        <g id="c1-x">
+          <line class="c1-xl" x1="565" y1="215" x2="635" y2="285" pathLength="1" stroke="#E2505A" stroke-width="16" stroke-linecap="round"/>
+          <line class="c1-xl" x1="635" y1="215" x2="565" y2="285" pathLength="1" stroke="#E2505A" stroke-width="16" stroke-linecap="round"/>
+        </g>
+      </svg>
+
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    // 기준점 설정
+    gsap.set("#c1-head", { svgOrigin: "340 640" });
+    gsap.set("#c1-lock", { svgOrigin: "690 712" });
+    gsap.set("#c1-x", { svgOrigin: "600 250" });
+    gsap.set(".c1-xl", { strokeDasharray: 1, strokeDashoffset: 1 });
+
+    // 카메라 천천히 확대
+    tl.fromTo("#c1-stage", { scale: 1 }, { scale: 1.04, duration: 7.5, ease: "none" }, 0);
+
+    // 로봇 등장 + 눈 깜빡임
+    tl.fromTo("#c1-robot", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "power1.out" }, 0);
+    tl.to("#c1-eyes", { scaleY: 0.1, duration: 0.08, yoyo: true, repeat: 1 }, 1.2);
+    tl.to("#c1-eyes", { scaleY: 0.1, duration: 0.08, yoyo: true, repeat: 1 }, 3.6);
+
+    // 사용자 말풍선 튕겨 등장
+    tl.fromTo("#c1-user", { opacity: 0, y: 30, scale: 0.9 }, { opacity: 1, y: 0, scale: 1, duration: 0.45, ease: "back.out(1.7)" }, 0.4);
+
+    // 2.1초: 로봇 갸웃 + AI 말풍선 + 생각 점 + 물음표
+    tl.fromTo("#c1-ai", { opacity: 0, y: 20, scale: 0.92 }, { opacity: 1, y: 0, scale: 1, duration: 0.4, ease: "back.out(1.6)" }, 2.0);
+    tl.to("#c1-head", { rotation: -12, duration: 0.45, ease: "back.out(1.6)" }, 2.1);
+    tl.fromTo("#c1-q", { opacity: 0, y: 30, scale: 0.4 }, { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "back.out(2)" }, 2.1);
+    tl.to("#c1-q", { y: -14, duration: 0.45, ease: "sine.inOut", yoyo: true, repeat: 3 }, 2.6);
+    tl.to(".c1-dot", { y: -10, duration: 0.2, ease: "sine.inOut", yoyo: true, repeat: 2, stagger: 0.12 }, 2.1);
+    tl.to("#c1-dots", { opacity: 0, duration: 0.1 }, 2.9);
+
+    // 3.0초: 엉뚱한 답 등장
+    tl.fromTo("#c1-answer", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.3, ease: "power2.out" }, 3.0);
+
+    // 4.49초: 빨간 X 도장 + 말풍선 흔들기
+    tl.fromTo("#c1-x", { opacity: 1, scale: 1.5 }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(2.5)" }, 4.49);
+    tl.to(".c1-xl", { strokeDashoffset: 0, duration: 0.2, stagger: 0.1, ease: "power1.out" }, 4.49);
+    tl.to("#c1-ai", { x: -8, duration: 0.06, yoyo: true, repeat: 5, ease: "none" }, 4.49);
+
+    // 4.5초: 로봇 고개 정면으로
+    tl.to("#c1-head", { rotation: 0, duration: 0.35, ease: "power2.out" }, 4.5);
+
+    // 5.45초: 규정집 바인더 등장 + 로봇이 쳐다봄
+    tl.fromTo("#c1-binder", { opacity: 0, y: 30, scale: 0.9 }, { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: "back.out(1.6)" }, 5.45);
+    tl.to("#c1-head", { rotation: 8, duration: 0.4, ease: "power2.out" }, 5.6);
+
+    // 자물쇠 흔들림
+    tl.to("#c1-lock", { rotation: -10, duration: 0.08, ease: "none", yoyo: true, repeat: 5 }, 5.9);
+    tl.to("#c1-lock", { rotation: 10, duration: 0.08, ease: "none", yoyo: true, repeat: 3 }, 6.9);
+
+    // 7.30초: 무대 흐려지며 사라짐
+    tl.to("#c1-stage", { opacity: 0, filter: "blur(10px)", duration: 0.2, ease: "none" }, 7.3);
+
+    window.__timelines["c1"] = tl;
+  </script>
+</template>
