@@ -52,6 +52,10 @@ class WebRunnerTest(unittest.TestCase):
             runner.cancel(job_id)
             self.assertEqual(db.job(job_id)["state"], State.CANCELLED.value)
 
+            chat.handle(cid, "큐 영상 만들어 줘", None)
+            self.assertEqual(db.conversation(cid)["title"], "큐 영상")
+            self.assertEqual(db.conversations()[0]["title"], "큐 영상")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -151,7 +151,12 @@ class LLM:
             messages = _with_cache(messages)
         if acfg.get("web"):  # OpenRouter 웹 검색 플러그인 (engine, max_results, include_domains ...)
             extra["plugins"] = [{"id": "web", **acfg["web"]}]
-        resp = self.client.chat.completions.create(
+        if "max_tokens" in acfg:
+            kwargs["max_tokens"] = acfg["max_tokens"]
+        client = self.client
+        if "max_retries" in acfg:
+            client = client.with_options(max_retries=acfg["max_retries"])
+        resp = client.chat.completions.create(
             model=model, messages=messages, temperature=0.4, extra_body=extra, **kwargs,
         )
         usage = resp.usage

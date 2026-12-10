@@ -159,6 +159,19 @@ class ChapterExplanationTest(unittest.TestCase):
         self.assertIn('tl.to("#c1-request", {y:291', markup)
         self.assertIn('tl.to("#c1-result", {y:-291', markup)
 
+    def test_spotlight_comparison_hides_previous_row_during_rapid_switch(self):
+        stage = {"mode": "spotlight", "left": "한국어", "right": "다른 언어",
+                 "rows": [{"label": label, "left": "많음", "right": "적음"}
+                          for label in ("요금", "분량", "토큰")]}
+        spec = make_spec("compare", stage, "compare_row")
+        spec.beats.extend([
+            Beat(action="compare_row", args={"index": index}, at_word="다음", at_sec=timestamp)
+            for index, timestamp in ((1, 1), (2, 1.3))
+        ])
+        markup = hyper._chapters().Scene(spec.model_dump(), 1, 1, hyper.HF_DIR).build()
+        self.assertIn('tl.set("#c1-comparison1", {visibility:"hidden"}, 1.300)', markup)
+        self.assertIn('tl.set("#c1-comparison2", {visibility:"visible"}, 1.300)', markup)
+
     def test_meter_cells_require_a_small_integer_capacity(self):
         spec = make_spec("meter", {"mode": "cells", "label": "사용량", "maximum": 13, "levels": [3]}, "level")
         self.assertTrue(any("12" in error for error in validate_spec(spec, "확인")))
@@ -207,3 +220,52 @@ class ChapterExplanationTest(unittest.TestCase):
         markup = hyper._chapters().Scene(spec.model_dump(), 1, 1, hyper.HF_DIR).build()
         self.assertIn('>전체 8개</div>', markup)
         self.assertIn('tl.set("#c1-meter-capacity", {opacity:0}, 1.000)', markup)
+
+    def test_text_templates_omit_decorative_icon_rings(self):
+        myth = make_spec("myth", {"wrong": {"label": "외움"}, "right": {"label": "다시 검색"}}, "check")
+        self.assertEqual(validate_spec(myth, "확인"), [])
+        board = make_spec("board", {"items": [{"id": "doc", "label": "문서", "icon": "document"}]}, "show_all")
+        for spec in (myth, board):
+            markup = hyper._chapters().Scene(spec.model_dump(), 1, 1, hyper.HF_DIR).build()
+            self.assertNotIn('class="disc', markup)
+
+    def test_consecutive_step_designs_are_varied_without_changing_the_steps(self):
+        from app.render.catalog import vary_step_layouts
+
+        shots = [
+            Shot(scene_id=n, relation=Relation(type="sequence", statement="단계"),
+                 layout="Chapter:steps", focus="단계", params={"stage": {"steps": ["검색", "응답"]}})
+            for n in (1, 2, 3)
+        ]
+        varied = vary_step_layouts(shots)
+        modes = [shot.params["stage"].get("mode", "rows") for shot in varied]
+        self.assertEqual(modes, ["rows", "flow", "rows"])
+        self.assertTrue(all(shot.params["stage"]["steps"] == ["검색", "응답"] for shot in varied))
+        self.assertEqual(vary_step_layouts(varied), varied)
+        spec = shot_to_spec(varied[1], 4)
+        self.assertEqual(validate_spec(spec, ""), [])
+        markup = hyper._chapters().Scene(spec.model_dump(), 2, 3, hyper.HF_DIR).build()
+        self.assertIn('class="steps flow"', markup)
+
+    def test_answer_keeps_the_evidence_visible_without_a_query_beat(self):
+        stage = {"query": "연차 며칠이에요?", "piece": "연차 15일 규정",
+                 "answer": "연차는 15일", "source": "인사규정 12쪽"}
+        spec = make_spec("answer", stage, "answer", scene_id=7)
+        html = hyper._chapters().Scene(spec.model_dump(), 7, 10, hyper.HF_DIR).build()
+        self.assertIn('class="answer-context" id="c7-context"', html)
+        self.assertIn('class="piece" id="c7-piece"', html)
+        self.assertIn('연차 15일 규정', html)
+        self.assertIn('class="q paper" id="c7-q"', html)
+        self.assertNotIn('class="ai paper pop" id="c7-ai"', html)
+
+        spec.beats.insert(0, Beat(action="query", args={}, at_sec=0.1))
+        html = hyper._chapters().Scene(spec.model_dump(), 7, 10, hyper.HF_DIR).build()
+        self.assertIn('class="answer-context pop" id="c7-context"', html)
+        self.assertIn('tl.fromTo("#c7-context"', html)
+
+    def test_attach_shows_existing_question_before_evidence_arrives(self):
+        spec = make_spec("attach", {"query": "연차 며칠이에요?", "piece": "연차 15일 규정"},
+                         "piece", scene_id=6)
+        html = hyper._chapters().Scene(spec.model_dump(), 6, 10, hyper.HF_DIR).build()
+        self.assertIn('class="q paper" id="c6-q"', html)
+        self.assertIn('class="piece pop" id="c6-piece"', html)

@@ -19,12 +19,30 @@ import json
 import shutil
 from pathlib import Path
 
+from PIL import Image, ImageFilter, ImageOps, ImageStat
+
 ROOT = Path(__file__).resolve().parents[1]
 HF = Path(__file__).resolve().parent
 W, H = 1080, 1920
 PAPER = "#F1E7D6"
 ILLUSTRATION_RECT = (0, 0, W, H)
 ILLUSTRATED_CHAT_END = 710
+
+
+def hook_dialogue_top(source: Path) -> int:
+    """Pick the quieter of two dialogue bands, both above the subtitles."""
+    bands = (120, 890)
+    with Image.open(source) as image:
+        frame = ImageOps.fit(image.convert("RGB"), (108, 192))
+
+    def score(top: int) -> float:
+        crop = frame.crop((8, top // 10, 100, (top + 480) // 10))
+        edges = crop.filter(ImageFilter.FIND_EDGES)
+        inner = edges.crop((1, 1, edges.width - 1, edges.height - 1))
+        return sum(ImageStat.Stat(inner).mean)
+
+    return min(bands, key=score)
+
 
 # 외우기 공식 단계 색 (1, 2, 3단계)
 STEP = {1: "#3E7BEA", 2: "#A86F07", 3: "#18875A"}  # 글자로도 쓰여서 종이 배경 대비 3:1 이상
@@ -175,6 +193,8 @@ CSS = """
   .q { position: relative; display: flex; align-items: center; gap: 22px; padding: 30px 40px; font-weight: 700; font-size: 50px; }
   .q .badge { width: 66px; height: 66px; border-radius: 33px; background: #2B2F3D; color: #fff; font-size: 38px;
               display: flex; align-items: center; justify-content: center; font-weight: 800; }
+  .answer-context { display: flex; flex-direction: column; align-items: center; gap: 26px; max-width: 100%; }
+  .answer-context .q { font-size: 42px; padding: 18px 26px; }
   .piece { position: relative; display: flex; align-items: center; gap: 18px; padding: 22px 34px;
            border-radius: 18px; background: #FCEBC4; border: 3px solid #E7A324; font-weight: 700; font-size: 40px; }
   .clip { position: absolute; width: 30px; height: 70px; top: -40px; left: 40px; }
@@ -200,6 +220,20 @@ CSS = """
   .verb { font-weight: 800; font-size: 64px; letter-spacing: -0.02em; }
   .down { align-self: center; width: 0; height: 0; border-left: 20px solid transparent; border-right: 20px solid transparent;
           border-top: 24px solid #B9A88C; margin: -12px 0; opacity: 0; }
+  .steps.flow, .steps.acronym { flex-direction: row; align-items: stretch; gap: 14px; }
+  .steps.flow .flow-card { flex: 1; min-width: 0; min-height: 210px; display: flex; flex-direction: column;
+                          justify-content: center; gap: 12px; padding: 30px 16px; text-align: center; border-top: 10px solid var(--step); }
+  .flow-card .step-index { color: var(--step); font-weight: 800; font-size: 30px; }
+  .flow-card .verb { font-size: 42px; line-height: 1.15; overflow-wrap: anywhere; }
+  .flow-card .flow-source { color: #5D5347; font-weight: 600; font-size: 30px; }
+  .steps.flow .down { border: 0; border-top: 15px solid transparent; border-bottom: 15px solid transparent;
+                      border-left: 20px solid #9F8C73; flex: none; margin: 0; }
+  .acronym .word-card { flex: 1; min-width: 0; display: grid; text-align: center; align-content: end;
+                        gap: 12px; padding: 14px 6px 30px; border-bottom: 7px solid var(--step); }
+  .word-card .initial { font-size: 156px; font-weight: 900; line-height: 1; color: var(--step); }
+  .word-card .full-word { font-size: 28px; font-weight: 600; color: #5D5347; }
+  .word-card .meaning { font-size: 54px; font-weight: 800; }
+  .steps.acronym .down { display: none; }
   /* 막힘 / 오해 */
   .card { position: relative; display: flex; flex-direction: column; align-items: center; padding: 30px 60px 28px; }
   .card img { width: 170px; height: 170px; }
@@ -212,6 +246,13 @@ CSS = """
   .gap .x svg, .card .stamp svg { width: 46px; height: 46px; }
   .strike { position: absolute; left: -20px; right: -20px; top: 46%; height: 14px; border-radius: 7px;
             background: #E2505A; transform-origin: left center; opacity: 0; }
+  .myth-text { width: min(100%, 780px); display: grid; gap: 32px; }
+  .myth-text .myth-line { position: relative; padding: 28px 74px 28px 36px; border-left: 8px solid #A79A87;
+                          font-weight: 800; font-size: 62px; color: #3C342C; }
+  .myth-text .myth-line.correct { border-color: #18875A; background: #EDF5EB; color: #18533C; }
+  .myth-text .myth-line .strike { left: 22px; right: 22px; height: 8px; }
+  .myth-text .myth-mark { position: absolute; right: 28px; top: 50%; margin-top: -22px;
+                         font-size: 46px; line-height: 1; color: #18875A; opacity: 0; }
   /* 뜻 지도: 뜻이 비슷한 글끼리 가까이 놓이는 좌표 지도 */
   .map { position: relative; width: 820px; height: 820px; border-radius: 36px; overflow: hidden;
          background-color: #FFFEFA;
@@ -272,6 +313,16 @@ CSS = """
   .grp .bi { padding: 18px 26px 16px; }
   .grp .bi img { width: 96px; height: 96px; }
   .grp .bi .bl { font-size: 38px; }
+  .board.column.wide { gap: 92px; }
+  .board.wide > .grp { width: 92%; max-width: 840px; padding: 70px 34px 40px;
+                       gap: 24px; min-height: 260px; background: #F3F4EC; border-color: #6F8F83; }
+  .board.wide .grp .gl { background: #24584D !important; font-size: 46px; }
+  .board.wide .grp .bi { min-width: 38%; padding: 29px 30px;
+                         box-shadow: none; border-color: #BCCEC4; background: #FFFEFA; }
+  .board.wide .grp .bi .bl { font-size: 53px; margin-top: 0; }
+  .board.wide > .grp:only-child .bi { width: 94%; }
+  .board.wide > .grp .bi:only-of-type { width: 94%; }
+
   .links { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; z-index: 3; pointer-events: none; overflow: visible; }
   .lkl { position: absolute; left: 0; top: 0; z-index: 4; font-weight: 700; font-size: 34px; padding: 4px 16px; border-radius: 12px;
          background: #FFFEFA; color: #6F6656; opacity: 0; white-space: nowrap; }
@@ -384,6 +435,24 @@ class Scene:
         rows = []
         src = st.get("source") or []
         letters, eng = st.get("letters") or [], st.get("english") or []
+        mode = st.get("mode", "rows")
+        if mode in {"flow", "acronym"}:
+            for i, verb in enumerate(st["steps"]):
+                color = STEP[i + 1]
+                row_id = self.id(f"r{i}")
+                if mode == "acronym":
+                    english = f'<span class="full-word">{esc(eng[i])}</span>' if eng else ""
+                    rows.append(f'<div class="word-card pop" id="{row_id}" style="--step:{color}">'
+                                f'<span class="initial">{esc(letters[i])}</span>{english}'
+                                f'<span class="meaning">{esc(src[i])}</span></div>')
+                else:
+                    meaning = f'<span class="flow-source">{esc(src[i])}</span>' if src and src[i] != verb else ""
+                    rows.append(f'<div class="flow-card paper pop" id="{row_id}" style="--step:{color}">'
+                                f'<span class="step-index">0{i + 1}</span><span class="verb">{esc(verb)}</span>{meaning}</div>')
+                if st.get("arrows") and i < len(st["steps"]) - 1:
+                    rows.append(f'<div class="down" id="{self.id(f"d{i}")}"></div>')
+            return f'<div class="steps {mode}">{"".join(rows)}</div>'
+
         for i, verb in enumerate(st["steps"]):
             n = i + 1
             if letters:  # 이름 풀이: 글자 / 영어 원어(첫 글자 강조) + 한국어 뜻 / 공식 동사
@@ -429,9 +498,10 @@ class Scene:
         return (self.qcard(st["query"]) + '<div style="height:60px"></div>'
                 f'<div class="grid">{docs}</div>')
 
-    def qcard(self, text: str, extra: str = "") -> str:
-        return (f'<div class="q paper pop" id="{self.id("q")}"><div class="badge">Q</div>'
-                f'<div>{esc(text)}</div>{extra}</div>')
+    def qcard(self, text: str, *, animate: bool = True) -> str:
+        pop = " pop" if animate else ""
+        return (f'<div class="q paper{pop}" id="{self.id("q")}"><div class="badge">Q</div>'
+                f'<div>{esc(text)}</div></div>')
 
     def beat_search(self, a: str, args: dict, t: float):
         n = max(1, int(self.p["stage"].get("docs", 6)))
@@ -469,10 +539,16 @@ class Scene:
                 self.stamp(f'#{self.id("missx")}', end + .45)
             self.js.append(f'tl.to("#{self.id("lens")}", {{opacity: 0, duration: .25}}, {end + .5:.3f});')
 
+    def evidence_card(self, text: str, *, attached: bool) -> str:
+        pop = "" if attached else " pop"
+        hidden = "" if attached else ' style="opacity:0"'
+        return (f'<div class="piece{pop}" id="{self.id("piece")}"><span class="clip" id="{self.id("clip")}"'
+                f'{hidden}>{CLIP}</span>{esc(text)}</div>')
+
     def stage_attach(self, st: dict) -> str:
-        return (f'<div class="piece pop" id="{self.id("piece")}"><span class="clip" id="{self.id("clip")}" '
-                f'style="opacity:0">{CLIP}</span>{esc(st["piece"])}</div>'
-                '<div style="height:40px"></div>' + self.qcard(st["query"]) +
+        query_cued = any(beat["action"] == "query" for beat in self.spec.get("beats", []))
+        return (self.evidence_card(st["piece"], attached=False)
+                + '<div style="height:40px"></div>' + self.qcard(st["query"], animate=query_cued) +
                 f'<div class="arrow" id="{self.id("arr")}"></div>'
                 f'<div class="ai paper pop" id="{self.id("ai")}">{self.li("robot")}AI</div>')
 
@@ -489,10 +565,14 @@ class Scene:
             self.appear(f'#{self.id("ai")}', t + .15, 30)
 
     def stage_answer(self, st: dict) -> str:
-        return (self.qcard(st["query"], f'<span class="piece" style="margin-left:14px;font-size:30px;padding:8px 16px;'
-                                        f'border-width:2px">{esc(st["piece"])}</span>') +
-                f'<div class="arrow" id="{self.id("arr")}"></div>'
-                f'<div class="ai paper pop" id="{self.id("ai")}">{self.li("robot")}AI</div>'
+        query_cued = any(beat["action"] == "query" for beat in self.spec.get("beats", []))
+        pop = " pop" if query_cued else ""
+        visible_arrow = "" if query_cued else ' style="opacity:1"'
+        return (f'<div class="answer-context{pop}" id="{self.id("context")}">'
+                + self.evidence_card(st["piece"], attached=True) + self.qcard(st["query"], animate=False)
+                + '</div>'
+                f'<div class="arrow" id="{self.id("arr")}"{visible_arrow}></div>'
+                f'<div class="ai paper{pop}" id="{self.id("ai")}">{self.li("robot")}AI</div>'
                 f'<div class="arrow" id="{self.id("arr2")}"></div>'
                 f'<div class="answer paper pop" id="{self.id("ans")}">{esc(st["answer"])}'
                 f'<div class="stamp" id="{self.id("ok")}" style="background:#1E9E6A">{CHECK}</div></div>'
@@ -500,7 +580,7 @@ class Scene:
 
     def beat_answer(self, a: str, args: dict, t: float):
         if a == "query":
-            self.appear(f'#{self.id("q")}', t)
+            self.appear(f'#{self.id("context")}', t)
             self.js.append(f'tl.to("#{self.id("arr")}", {{opacity: 1, duration: .3}}, {t + .3:.3f});')
             self.appear(f'#{self.id("ai")}', t + .4, 30)
         elif a == "answer":
@@ -513,6 +593,11 @@ class Scene:
 
     def stage_myth(self, st: dict) -> str:
         w, r = st["wrong"], st["right"]
+        if st.get("mode") != "icons":
+            return (f'<div class="myth-text"><div class="myth-line paper pop" id="{self.id("w")}">'
+                    f'{esc(w["label"])}<div class="strike" id="{self.id("strike")}"></div></div>'
+                    f'<div class="myth-line correct paper pop" id="{self.id("r")}">{esc(r["label"])}'
+                    f'<span class="myth-mark" id="{self.id("ok")}" aria-hidden="true">✓</span></div></div>')
         return (f'<div class="card plain node pop" id="{self.id("w")}">{self.node(w["icon"], w["label"], "#8A8173", "#EFE7D9")}'
                 f'<div class="strike" id="{self.id("strike")}"></div></div>'
                 '<div style="height:60px"></div>'
@@ -524,12 +609,16 @@ class Scene:
         if a == "wrong":
             self.appear(f'#{self.id("w")}', t)
         elif a == "cross":
+            if not any(b["action"] == "wrong" for b in self.spec.get("beats", [])):
+                self.appear(f'#{self.id("w")}', t)
             self.js.append(f'tl.fromTo("#{self.id("strike")}", {{opacity: 1, scaleX: 0, rotation: -7}}, '
                            f'{{scaleX: 1, rotation: -7, duration: .4, ease: "power3.out"}}, {t:.3f});')
             self.js.append(f'tl.to("#{self.id("w")}", {{opacity: .5, scale: .88, duration: .45}}, {t + .2:.3f});')
         elif a == "right":
             self.appear(f'#{self.id("r")}', t)
         elif a == "check":
+            if not any(b["action"] == "right" for b in self.spec.get("beats", [])):
+                self.appear(f'#{self.id("r")}', t)
             self.stamp(f'#{self.id("ok")}', t)
 
     def stage_fill(self, st: dict) -> str:
@@ -758,7 +847,7 @@ class Scene:
             pairs = []
             for i, row in enumerate(st["rows"]):
                 pairs.append(
-                    f'<div id="{self.id(f"comparison{i}")}" style="grid-area:1/1;opacity:0;text-align:center">'
+                    f'<div id="{self.id(f"comparison{i}")}" style="grid-area:1/1;visibility:hidden;opacity:0;text-align:center">'
                     f'<div style="font-size:44px;font-weight:800;color:#284D45;margin-bottom:24px">{esc(row["label"])}</div>'
                     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:23px">'
                     + "".join(
@@ -795,9 +884,11 @@ class Scene:
                 return
             if self._compare_active is not None:
                 old = self.id(f"comparison{self._compare_active}")
-                self.js.append(f'tl.to("#{old}", {{opacity:0,duration:.13}}, {t:.3f});')
-                t += .13
-            self.appear(f'#{self.id(f"comparison{index}")}', t, 20)
+                # A previous entrance may still be animating opacity at this beat.
+                self.js.append(f'tl.set("#{old}", {{visibility:"hidden"}}, {t:.3f});')
+            current = self.id(f"comparison{index}")
+            self.js.append(f'tl.set("#{current}", {{visibility:"visible"}}, {t:.3f});')
+            self.appear(f"#{current}", t, 20)
             self._compare_active = index
             return
         for i in range(len(self.p["stage"]["rows"])):
@@ -1096,19 +1187,29 @@ class Scene:
             self.js.append(f'tl.to("#{self.id(f"piece-label{index}")}", '
                            f'{{opacity:{int(separating)},duration:.18}}, {label_time:.3f});')
 
-    def stage_document_trace(self, parts: list[str]) -> str:
+    def stage_document_trace(self, parts: list[str], *, continuous: bool = False) -> str:
         height = 110 + len(parts) * 126 + 35
         segments = []
         for i, label in enumerate(parts):
             y = 88 + i * 126
+            segment_fill = "#FFFCF4" if continuous else "#F0EBE3"
+            label_text = "" if continuous else f'<text x="61" y="62" font-size="33" font-weight="800">{esc(label)}</text>'
+            lines = ("M72 17h573m-573 34h535m-535 34h490" if continuous else "M320 40h310m-310 31h256")
             segments.append(
                 f'<g id="{self.id(f"segment{i}")}" transform="translate(0 {y})">'
-                f'<rect id="{self.id(f"document-paint{i}")}" x="32" width="656" height="105" rx="15" fill="#F0EBE3"/>'
-                f'<g id="{self.id(f"document-lines{i}")}"><text x="61" y="62" font-size="33" font-weight="800">{esc(label)}</text>'
-                '<path d="M320 40h310m-310 31h256" stroke="#7C858C" stroke-width="12" stroke-linecap="round"/></g>'
+                f'<rect id="{self.id(f"document-paint{i}")}" x="32" width="656" height="105" rx="15" fill="{segment_fill}"/>'
+                f'<g id="{self.id(f"document-lines{i}")}">{label_text}'
+                f'<path d="{lines}" stroke="#7C858C" stroke-width="12" stroke-linecap="round"/></g>'
                 f'<path id="{self.id(f"document-gap{i}")}" d="M72 38h573m-573 32h528" opacity="0" '
                 'stroke="#AE997C" stroke-width="8" stroke-dasharray="18 17" stroke-linecap="round"/></g>'
             )
+        if continuous:
+            segments.extend((
+                f'<rect id="{self.id("document-frame")}" x="22" y="74" width="676" height="{height - 104}" '
+                'rx="22" fill="none" stroke="#2E7160" stroke-width="8" opacity="0"/>',
+                f'<path id="{self.id("document-scan")}" d="M49 89h622" stroke="#2E7160" '
+                'stroke-width="9" stroke-linecap="round" opacity="0"/>',
+            ))
         return (
             f'<svg viewBox="0 0 720 {height}" width="86%" role="img" aria-label="문서의 읽은 구간과 누락된 구간">'
             f'<path d="M4 4H637l79 79V{height-4}H4Z" fill="#FFFCF4" stroke="#BBA98F" stroke-width="7"/>'
@@ -1117,7 +1218,21 @@ class Scene:
 
     def stage_trace(self, st: dict) -> str:
         if st.get("mode") == "document":
-            return self.stage_document_trace(st["parts"])
+            document = self.stage_document_trace(st["parts"], continuous=st.get("continuous", False))
+            outcomes = st.get("outcomes") or []
+            if not outcomes:
+                return document
+            cards = "".join(
+                f'<div id="{self.id(f"outcome{i}")}" class="pop" '
+                'style="padding:18px 28px;border:3px solid #B9CCC3;border-radius:20px;'
+                'background:#E8F2EC;color:#244E43;font-size:40px;font-weight:800;white-space:nowrap">'
+                f'{esc(label)} <span aria-label="증가">↑</span></div>'
+                for i, label in enumerate(outcomes)
+            )
+            return (
+                f'<div style="width:100%;display:grid;justify-items:center;gap:36px">{document}'
+                f'<div style="display:flex;gap:20px">{cards}</div></div>'
+            )
         if st.get("mode") == "track":
             gap = 720 / (len(st["parts"]) - 1)
             parts = [f'<path id="{self.id("trace-track")}" d="M70 177H790" stroke="#B6C5BF" '
@@ -1147,6 +1262,18 @@ class Scene:
         return f'<div style="width:91%;display:grid;gap:16px">{parts}</div>'
 
     def beat_trace(self, action: str, args: dict, t: float) -> None:
+        if action == "outcome":
+            self.appear(f'#{self.id(f"outcome{args["index"]}")}', t, 18)
+            return
+        if action == "frame_all":
+            self.js.append(f'tl.to("#{self.id("document-frame")}", {{opacity:1,duration:.3}}, {t:.3f});')
+            return
+        if action == "scan_all":
+            scan = self.id("document-scan")
+            travel = len(self.p["stage"]["parts"]) * 126 - 21
+            self.js.append(f'tl.fromTo("#{scan}", {{y:0,opacity:1}}, {{y:{travel},duration:1.65,ease:"none"}}, {t:.3f});')
+            self.js.append(f'tl.to("#{scan}", {{opacity:0,duration:.22}}, {t + 1.65:.3f});')
+            return
         i = args["index"]
         if self.p["stage"].get("mode") == "track":
             fill, mark = ("#8E4F3C", "–") if action == "skip" else ("#397463", "✓")
@@ -1309,7 +1436,9 @@ class Scene:
 
     def _bi(self, i: int, it: dict) -> str:
         stamp = f'<div class="stamp" id="{self.id(f"s{i}")}"></div>'
-        if it.get("icon"):  # 아이콘이 있으면 원형 노드, 없으면 이름표 카드
+        stage = self.p["stage"]
+        default = "nodes" if stage.get("layout") == "ring" else "cards"
+        if it.get("icon") and stage.get("mode", default) == "nodes":
             c, s = self._bi_color(i)
             return (f'<div class="bi node{self._pop}" id="{self.id(f"i{i}")}">{self.node(it["icon"], it["label"], c, s)}'
                     f'{stamp}</div>')
@@ -1342,7 +1471,7 @@ class Scene:
                 while a1 <= a0:
                     a1 += 360
                 (x0, y0), (x1, y1) = pt(a0), pt(a1)
-                col = self._bi_color(self._ix[l["from"]])[0]
+                col = "#2563EB" if st.get("link_color") == "blue" else self._bi_color(self._ix[l["from"]])[0]
                 svg.append(f'<marker id="{self.id(f"am{k}")}" viewBox="0 0 12 12" refX="7" refY="6" markerWidth="4" markerHeight="4" '
                            f'orient="auto"><path d="M1 1.5L10 6L1 10.5z" fill="{col}"/></marker>'
                            f'<path class="arc" id="{self.id(f"arc{k}")}" pathLength="1" d="M{x0:.1f} {y0:.1f} A{r} {r} 0 '
@@ -1381,7 +1510,8 @@ class Scene:
             # 카드 테두리에서 테두리로 잇는 좌표를 레이아웃이 끝난 뒤 계산한다
             pairs = [[self.id(f"i{self._ix[l['from']]}"), self.id(f"i{self._ix[l['to']]}")] for l in links]
             self.js.append(f'const LK_{self.cid} = {json.dumps(pairs)}.map(([a, b]) => edgeLine(a, b));')
-        return f'<div class="board {lay}" id="{self.id("board")}">{"".join(parts)}</div>'
+        wide = " wide" if st.get("wide") else ""
+        return f'<div class="board {lay}{wide}" id="{self.id("board")}">{"".join(parts)}</div>'
 
     def beat_board(self, a: str, args: dict, t: float):
         st = self.p["stage"]
@@ -1544,7 +1674,9 @@ class Scene:
                    f'style="position:absolute;left:{x}px;top:{y}px;width:{width}px;height:{height}px;'
                    'object-fit:cover">')
             if kind == "chat":
-                stage_style = f"top:120px;bottom:{H - ILLUSTRATED_CHAT_END + 36}px;justify-content:flex-start"
+                top = hook_dialogue_top(self.project / self.illustration) if self.idx == 1 else 120
+                bottom = H - top - 480 if self.idx == 1 else H - ILLUSTRATED_CHAT_END + 36
+                stage_style = f"top:{top}px;bottom:{bottom}px;justify-content:flex-start"
                 chat_style = """
                   .stage .chat { gap: 18px; }
                   .stage .msg.user { flex-direction: row; }
@@ -1554,10 +1686,14 @@ class Scene:
                   .stage .msg.user .bubble { background: #FFFEFA; color: #1D2130; }
                   .stage .msg.ai .bubble { background: #3D348A; color: #fff; }
                 """
+            elif self.idx == 1:
+                layer_style = "visibility:hidden"
             else:
                 scene_scale = .8
                 layer_style = "transform:translateY(320px) scale(.8);transform-origin:47.5% 0"
-            if not objects:
+            if self.idx == 1 and objects:
+                objects = f'<div style="visibility:hidden">{objects}</div>'
+            if self.idx == 1 or not objects:
                 self.js.append(f'tl.fromTo("#{art_id}", {{scale: 1}}, '
                                f'{{scale: 1.025, duration: {max(0.1, dur - .22):.3f}, ease: "none"}}, 0);')
             fade = fade[:-1] + f', "#{art_id}"]'

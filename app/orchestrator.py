@@ -77,6 +77,9 @@ def resolve_beats(spec: SceneSpec, words: list[WordTiming]) -> SceneSpec:
         hit = None
         if beat.at_word:
             target = _norm(beat.at_word)
+            if target and cursor and target == _norm(words[cursor - 1].word):
+                beat.at_sec = words[cursor - 1].start
+                continue
             for j in range(cursor, len(words)):
                 if target and (target in _norm(words[j].word) or _norm(words[j].word) in target and
                                len(_norm(words[j].word)) >= 2):
@@ -104,10 +107,10 @@ class Pipeline:
         self.should_stop = None  # 단계 사이마다 확인하는 중지 요청(웹 UI의 중지 버튼)
 
     # ---------- 진입점 ----------
-    def create(self, source: Path, concept: str, *, direct: bool = False) -> str:
-        job_id = self.store.create(concept, str(source.resolve()))
+    def create(self, source: Path | None, concept: str, *, direct: bool = False) -> str:
+        job_id = self.store.create(concept, str(source.resolve()) if source is not None else "")
         if direct:
-            Job(job_id, concept, source, self.jobs_dir).save("direct", [])
+            Job(job_id, concept, source or Path(""), self.jobs_dir).save("direct", [])
         return job_id
 
     def run(self, job_id: str) -> State:
@@ -163,6 +166,19 @@ class Pipeline:
     def research(self, job: Job) -> State:
         pages = [page for page in self._pages(job) if page.markdown.strip()]
         stub = roles._mode(self.cfg, "researcher") == "stub"
+        if job.source == Path("") and not stub:
+            web_cfg = self.cfg["agents"].get("web_researcher", {})
+            if web_cfg.get("mode") == "stub" or not web_cfg.get("web", {}).get("include_domains"):
+                self.approver.escalate("웹 검색 설정을 확인하거나 참고자료 PDF 또는 PPTX를 첨부해 주세요.")
+                return State.ESCALATED
+            result = roles.web_research(self.cfg, self.llm, job)
+            if result is None:
+                self.approver.escalate("웹 검색에서 개념을 설명할 근거를 찾지 못했습니다. 주제를 구체화하거나 참고자료를 첨부해 주세요.")
+                return State.ESCALATED
+            research, web = result
+            job.save("web_sources", web)
+            job.save("research", research)
+            return State.RESEARCHED
         if not pages and not stub:
             self.approver.escalate("영상의 기준이 될 강의자료 PDF 또는 PPTX를 첨부해 주세요.")
             return State.ESCALATED
@@ -212,27 +228,50 @@ class Pipeline:
         """대본 작가 ↔ 편집장 루프. 편집장(상위 모델)이 기준 미달로 보면 검토 내용을 들고 작가가 다시 쓴다."""
         research = job.load("research", Research)
         previous = job.load("script", Script) if feedback and job.has("script") else None
+        revision_feedback = feedback
+        if previous is not None and job.has("review"):
+            prior_review = job.load("review", ScriptReview)
+            revision_feedback = (
+                roles.review_to_feedback(prior_review, feedback)
+                + "\n위 편집장 의견은 수정 요청 시점에 화면에 있던 직전 검토입니다. 사람 요청에 맞는 제안을 반영하세요."
+            )
+
+        def unchanged(candidate: Script) -> bool:
+            return previous is not None and [scene.narration.strip() for scene in candidate.scenes] == [
+                scene.narration.strip() for scene in previous.scenes
+            ]
+
+        def unchanged_revision() -> State:
+            self.approver.escalate("수정 요청을 처리했지만 대본 문장이 바뀌지 않았어요. 직전 대본과 검토를 그대로 표시합니다.")
+            return State.SCRIPTED
+
         def draft(notes: str | None, prior: Script | None) -> tuple[Plan, Script]:
             if job.has("direct"):
                 return roles.direct_script(self.cfg, self.llm, job, research, notes, prior)
             plan = job.load("plan", Plan)
             return plan, roles.scriptwriter(self.cfg, self.llm, job, plan, research, notes, prior)
 
-        plan, script = draft(feedback, previous)
+        plan, script = draft(revision_feedback, previous)
+        if unchanged(script):
+            return unchanged_revision()
         rcfg = self.cfg.get("review", {})
         rounds, threshold = rcfg.get("max_rounds", 2), rcfg.get("pass_score", 4)
         review = None
         repaired_facts = False
+        web_sources = self._web(job)
         for i in range(rounds + 1):
-            review = roles.reviewer(self.cfg, self.llm, job, plan, script, self._pages(job), feedback,
-                                    self._web(job))
+            review = roles.reviewer(self.cfg, self.llm, job, plan, script, self._pages(job), revision_feedback,
+                                    web_sources)
             log.info("편집장 검토 %d: 훅 %d 이해 %d 흐름 %d 개요 %d", i + 1, review.hook, review.clarity,
                      review.flow, review.outline_fit)
             if repaired_facts or review.passed(threshold) or i == rounds:
                 break
             errors = [issue for issue in review.fact_issues if issue.grounding == "error"]
             if errors or review.missing_lecture_item_ids:
-                updated = roles.repair_facts(self.cfg, self.llm, job, plan, script, errors, feedback,
+                if web_sources:
+                    plan, script = draft(roles.review_to_feedback(review, revision_feedback), script)
+                    continue
+                updated = roles.repair_facts(self.cfg, self.llm, job, plan, script, errors, revision_feedback,
                                              review.missing_lecture_item_ids)
                 if updated is None:
                     break
@@ -243,7 +282,9 @@ class Pipeline:
                         for issue in review.issues)
                     and min(review.clarity, review.flow, review.outline_fit) >= threshold):
                 break
-            plan, script = draft(roles.review_to_feedback(review, feedback), script)
+            plan, script = draft(roles.review_to_feedback(review, revision_feedback), script)
+        if unchanged(script):
+            return unchanged_revision()
         if job.has("direct"):
             job.save("plan", plan)
         job.save("script", script)
@@ -307,6 +348,10 @@ class Pipeline:
                 sh.rewrite = None
                 changed = True
         if changed:
+            errors = roles.narration_length_errors(
+                [scene.narration for scene in script.scenes], job.load("plan", Plan).target_chars)
+            if errors:
+                raise ValueError(" ".join(errors))
             job.save("script", script)
             job.save("storyboard", board)
         return self.narrate(job)
@@ -351,13 +396,12 @@ class Pipeline:
             self.tts.rate = f"{need:+d}%"
             audios = self._synthesize(job, script)
             total = sum(a.duration for a in audios)
-        job.save("audio", audios)
-
         plan = job.load("plan", Plan)
         if total > vcfg["max_sec"]:
             # 속도를 올려도 넘으면 사람에게 넘긴다(대본을 줄여야 한다)
             self.approver.escalate(f"음성 길이 {total:.1f}s가 최대 {vcfg['max_sec']}s를 넘습니다. 대본을 줄여 주세요.")
             return State.ESCALATED
+        job.save("audio", audios)
         if not plan.is_simple and total < vcfg["min_sec"]:
             log.warning("전체 길이 %.1fs가 최소 %ss보다 짧음", total, vcfg["min_sec"])
         return State.VOICED
@@ -431,7 +475,6 @@ class Pipeline:
                 hook.illustration = IllustrationBrief(
                     subject=f"대본의 첫 상황을 9:16 전체 화면 삽화로 표현한다. 화면의 주인공은 {hook.focus[:120]}.",
                     focal_detail=(hook.focus.strip() or script_scenes[0].narration)[:160],
-                    continuity="HTML로 합성할 글자와 말풍선 주변에 여백을 둔다.",
                 )
             candidates.append(hook.scene_id)
         used = len(candidates)
@@ -451,7 +494,9 @@ class Pipeline:
         pending = illustration.pending(job, candidates, limit)
         if not pending or job.total_cost() >= self.cfg["budget"]["per_video_usd"]:
             return
-        project, specs, _ = self._html_build(job, baseline=True)
+        specs = job.load_list("specs", SceneSpec)
+        hook_id = hook.scene_id if hook else None
+        project = self._html_build(job, baseline=True)[0] if any(sid != hook_id for sid in pending) else None
         script = {scene.scene_id: scene for scene in script_scenes}
         starts = {}
         start = 0.0
@@ -463,11 +508,27 @@ class Pipeline:
             sid = spec.scene_id
             if sid not in pending:
                 continue
+            if sid == hook_id:
+                shot = shots[sid]
+                brief = {
+                    "video_topic": job.concept,
+                    "situation": shot.relation.statement,
+                    "scene_description": shot.illustration.subject,
+                    "narration": script[sid].narration,
+                    "subject": shot.focus,
+                    "focal_detail": shot.illustration.focal_detail,
+                }
+                text = illustration.build_hook_prompt(brief)
+                generate = partial(self.llm.generate_illustration,
+                                   style_references=(illustration.STYLE_REFERENCE.read_bytes(),))
+                illustration.generate_once(job, sid, limit, model, text, b"", generate)
+                continue
             prev = shots[specs[index - 1].scene_id] if index else None
             following = specs[index + 1] if index + 1 < len(specs) else None
             next_shot = shots[following.scene_id] if following else None
             shot = shots[sid]
             reference = following or (specs[index - 1] if index else spec)
+            assert project is not None
             try:
                 frame = hyper.reference_frame(project, starts[reference.scene_id] +
                                               max(0, reference.duration_sec - 0.45))
@@ -476,6 +537,7 @@ class Pipeline:
                 frame = b""
             brief = {
                 **shot.illustration.model_dump(include={"subject", "focal_detail", "continuity"}),
+                "video_topic": job.concept,
                 "message": shot.relation.statement,
                 "narration": script[sid].narration,
                 "previous_end": prev.build[-1].what if prev and prev.build else "",
@@ -592,6 +654,10 @@ class Pipeline:
         return State.FINAL_RENDERED
 
     def done(self, job: Job) -> State:
+        try:
+            compose.write_thumbnail(job.dir)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            log.warning("썸네일 생성 실패: %s", exc)
         plan = job.load("plan", Plan)
         # 완성된 영상의 비유만 기억한다. stub 실행(고정 결과)은 기억을 오염시키지 않게 건너뛴다.
         # 사람이 개요에서 승인한 비유만 기억한다(잘못된 비유가 이후 모든 영상에 퍼지지 않게).

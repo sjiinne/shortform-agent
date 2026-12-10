@@ -5,7 +5,7 @@
 agents:
   # 1단계 자료조사·정보정리: 긴 자료를 싸게 읽는다
   researcher:   { mode: llm, model: "anthropic/claude-haiku-5.5" }
-  # 1단계 웹 보충 조사: 참고자료로 부족할 때만, 허용한 도메인에서만 검색 (Exa $0.007/요청)
+  # 1단계 웹 조사: 첨부 없는 제작과 강의자료 보충에 사용 (Exa $0.007/요청)
   web_researcher:
     mode: llm
     model: "anthropic/claude-haiku-5.5"
@@ -24,6 +24,8 @@ agents:
   reviewer:     { mode: llm, model: "anthropic/claude-opus-5.5", reasoning: low }   # $4/$20
   # 4단계 영상 생성
   storyboarder: { mode: llm, model: "anthropic/claude-sonnet-5.5", reasoning: low, cache: true, schema: false }  # 대본 확정 후 화면 구성(콘티). 명세는 콘티에서 코드로 바꾼다
+  storyboard_reviewer: { mode: llm, model: "anthropic/claude-opus-5.5", reasoning: low, schema: false, max_tokens: 600, max_retries: 0, reserve_usd: 0.04 }
+  storyboard_repair:   { mode: llm, model: "anthropic/claude-sonnet-5.5", reasoning: low, schema: false, max_tokens: 3600, max_retries: 0, reserve_usd: 0.12 }
   director:     { mode: llm, model: "anthropic/claude-sonnet-5.5", reasoning: low, cache: true, schema: false }  # 콘티가 있으면 쓰지 않는다(콘티 → 명세는 코드 변환). 콘티 없는 옛 작업용
   coder:        { mode: stub, model: "" }   # 템플릿 장면은 LLM 없이 코드 생성 (custom 경로는 3주 차)
   critic:       { mode: llm, model: "anthropic/claude-haiku-5.5" }  # 키프레임 비전 검사
@@ -45,7 +47,7 @@ review:
   pass_score: 4             # 모든 항목(훅, 이해도, 흐름, 개요 준수)이 이 점수 이상이면 통과
 
 budget:
-  per_video_usd: 0.55       # 다음 호출 전 누적 비용 검사
+  per_video_usd: 0.80       # 다음 호출 전 누적 비용 검사
   max_repair_attempts: 3    # 장면당 Coder+Critic 재시도 상한
 
 tts:
@@ -90,3 +92,10 @@ paths:
 web:                        # uv run python -m app.web.server
   host: tailscale           # tailscale: 이 컴퓨터의 Tailscale 주소에만 연다(외부 와이파이에 노출되지 않음) | 127.0.0.1 | 0.0.0.0
   port: 8420
+  gallery_archived_jobs:   # 이전 버전과 실험 영상은 갤러리의 전체 완성본에서 제공한다.
+    - 20261210-164521-ad69e3
+    - 20261208-020734-470ed7
+    - 20261118-012515-28356c
+    - 20261113-230755-046bab
+    - 20261113-194649-53ed59
+    - 20261113-193811-4f982f

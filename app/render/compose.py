@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import json
+import re
 import subprocess
+from tempfile import TemporaryDirectory
 from pathlib import Path
 
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, ImageStat
+
 from app.adapters.tts import probe_duration
+from app.job import ROOT
 from app.schemas import SceneAudio
 
 SUB_CHARS = 16  # 자막 한 줄 최대 글자 수(띄어쓰기 포함). 상자 폭이 화면을 넘지 않는 길이
@@ -14,6 +20,125 @@ SUB_CHARS = 16  # 자막 한 줄 최대 글자 수(띄어쓰기 포함). 상자 
 def _ff(*args: str) -> None:
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *args], check=True)
 
+
+def _cover_metadata(job_dir: Path, name: str) -> dict:
+    path = job_dir / f"{name}.json"
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+        except (ValueError, OSError):
+            pass
+    return {}
+
+
+def _cover_copy(custom: dict, plan: dict, script: dict) -> tuple[str, str]:
+    def clean(value):
+        return " ".join(value.split()) if isinstance(value, str) else ""
+
+    topic = (clean(custom.get("title")) or clean(plan.get("concept")) or clean(script.get("concept")))[:70]
+    scenes = script.get("scenes") or []
+    opening = clean(scenes[0].get("narration")) if scenes else ""
+    question = re.match(r"[^.!?。！？]*[?？]", opening)
+    example = clean(plan.get("example"))
+    for hook in (clean(custom.get("hook")), question[0] if question else "",
+                 example if example.endswith(("?", "？")) else ""):
+        if hook and len(hook) <= 38 and hook.casefold() != topic.casefold():
+            return hook, topic
+    return topic, ""
+
+
+def _cover_text(draw, value: str, font_name: str, sizes: range, max_lines: int) -> tuple[str, ImageFont.FreeTypeFont]:
+    font_path = ROOT / "assets" / "fonts" / f"Pretendard-{font_name}.otf"
+    for size in sizes:
+        font = ImageFont.truetype(str(font_path), size)
+        lines = []
+        remaining = value
+        while remaining:
+            end = len(remaining)
+            while end > 1 and draw.textlength(remaining[:end], font=font) > 426:
+                end -= 1
+            if end < len(remaining) and (space := remaining.rfind(" ", 0, end + 1)) > end // 2:
+                end = space
+            lines.append(remaining[:end].strip())
+            remaining = remaining[end:].strip()
+        if len(lines) <= max_lines:
+            return "\n".join(lines), font
+    return "\n".join(lines[:max_lines]), font
+
+
+def write_thumbnail(job_dir: Path) -> Path:
+    """Compose a 9:16 title cover from approved hook art or a settled hook frame."""
+    out = job_dir / "thumbnail.jpg"
+    if out.is_file():
+        return out
+    plan = _cover_metadata(job_dir, "plan")
+    custom = _cover_metadata(job_dir, "thumbnail")
+    audio_path = job_dir / "audio.json"
+    audio = json.loads(audio_path.read_text(encoding="utf-8")) if audio_path.is_file() else []
+    first = audio[0] if audio else {}
+    headline, topic = _cover_copy(custom, plan, _cover_metadata(job_dir, "script"))
+
+    raw = job_dir / "final_raw.mp4"
+    video = raw if raw.is_file() else job_dir / "final.mp4"
+    art = job_dir / "illustrations" / f"{first.get('scene_id', 1)}.png"
+    with TemporaryDirectory(dir=job_dir) as tmp:
+        frame = Path(tmp) / "hook.png"
+        if art.is_file() and not art.with_suffix(".rejected").exists():
+            try:
+                with Image.open(art) as source:
+                    cover = ImageOps.fit(source.convert("RGB"), (540, 960))
+            except OSError:
+                art = None
+        else:
+            art = None
+        if art is None:
+            length = float(first.get("duration") or 2)
+            for timestamp in (min(3, length * .72), 0):
+                _ff("-ss", str(timestamp), "-i", str(video), "-frames:v", "1", str(frame))
+                if frame.is_file():
+                    break
+            if not frame.is_file():
+                raise ValueError(f"썸네일 프레임을 찾을 수 없습니다: {video}")
+            with Image.open(frame) as source:
+                cover = ImageOps.fit(source.convert("RGB"), (540, 960))
+
+        if headline:
+            draw = ImageDraw.Draw(cover)
+            size = 68 if topic else 92
+            headline, bold = _cover_text(draw, headline, "ExtraBold", range(size, 25, -2), 2)
+            topic, regular = _cover_text(draw, topic, "SemiBold", range(26, 17, -2), 1)
+            spacing = 3
+
+            def height(text, font):
+                box = draw.multiline_textbbox((0, 0), text, font=font, spacing=spacing)
+                return box[3] - box[1]
+
+            topic_height = height(topic, regular) if topic else 0
+            headline_y = topic_height + 43 if topic else 34
+            panel_height = headline_y + height(headline, bold) + 23
+
+            def busyness(y):
+                sample = cover.crop((34, y, 506, y + panel_height)).resize((94, 44))
+                edges = sample.filter(ImageFilter.FIND_EDGES)
+                return sum(ImageStat.Stat(edges.crop((1, 1, 93, 43))).mean)
+
+            top = min((150, 780 - panel_height), key=busyness)
+            draw.rounded_rectangle((34, top, 506, top + panel_height), radius=18, fill="#172E30")
+            if not topic:
+                draw.rectangle((57, top + 21, 97, top + 25), fill="#DFC890")
+            for text, font, y, color in (
+                (topic, regular, top + 18, "#F1DFB9"),
+                (headline, bold, top + headline_y, "#FFF9EE"),
+            ):
+                bbox = draw.multiline_textbbox((0, 0), text, font=font, spacing=spacing)
+                draw.multiline_text((57, y - bbox[1]), text, font=font, spacing=spacing, fill=color)
+
+        candidate = Path(tmp) / out.name
+        cover.save(candidate, format="JPEG", quality=93, optimize=True)
+        candidate.replace(out)
+    return out
 
 def mux_scene(video: Path, audio: Path, out: Path) -> Path:
     """장면 영상에 음성을 입힌다. 길이는 영상 기준(음성이 짧으면 무음으로 채움)."""

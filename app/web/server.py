@@ -14,7 +14,6 @@ import hmac
 import json
 import logging
 import os
-import re
 import secrets
 import subprocess
 import threading
@@ -28,12 +27,12 @@ from app.job import ROOT, load_config
 from app.web.agent import ChatAction, ChatAgent, decision_from_action
 from app.web.db import WebDB
 from app.web.runner import Runner
-from app.web.views import APPROVAL_STAGE, TERMINAL, job_detail, job_summary
+from app.web.sources import SourceLibrary
+from app.web.views import APPROVAL_STAGE, TERMINAL, gallery_video, job_cost, job_detail, job_summary
 
 log = logging.getLogger("web")
 DIST = ROOT / "web" / "dist"
 COOKIE = "sf_session"
-ALLOWED_UPLOADS = {".pdf", ".pptx"}
 
 
 # 요청 본문. 함수 안에 두면 FastAPI가 지연 평가된 타입 이름을 찾지 못한다
@@ -80,6 +79,7 @@ def create_app(cfg: dict) -> FastAPI:
     runner.recover()
     runner.start()
     chat = ChatAgent(cfg, db, runner, jobs_dir)
+    sources = SourceLibrary(jobs_dir / "_sources")
     password = _password(jobs_dir)
     token = hmac.new(_secret(jobs_dir), password.encode(), hashlib.sha256).hexdigest()
     thinking: set[str] = set()  # 채팅 에이전트가 답을 만드는 중인 대화
@@ -118,6 +118,29 @@ def create_app(cfg: dict) -> FastAPI:
         stub = all(r.get("mode") == "stub" for r in cfg["agents"].values())
         return {**status(), "stub": stub, "budget": cfg["budget"]["per_video_usd"]}
 
+    # ---- 자료 저장소 ----
+    @app.get("/api/sources")
+    def source_list():
+        return sources.list()
+
+    @app.post("/api/sources")
+    def source_upload(file: UploadFile = File(...)):
+        try:
+            return sources.add(file.filename or "", file.file)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    def source_path(source_id: str) -> Path:
+        attachment = sources.path(source_id)
+        if attachment is None:
+            raise HTTPException(404, "저장소에 해당 자료가 없어요.")
+        return attachment
+
+    @app.get("/api/sources/{source_id}/file")
+    def source_download(source_id: str):
+        attachment = source_path(source_id)
+        return FileResponse(attachment, filename=attachment.name)
+
     # ---- 대화 ----
     @app.get("/api/conversations")
     def conversations():
@@ -148,24 +171,20 @@ def create_app(cfg: dict) -> FastAPI:
         return {"conversation": conv, "messages": db.messages(cid), "jobs": jobs, "thinking": cid in thinking}
 
     @app.post("/api/conversations/{cid}/messages")
-    async def send(cid: str, text: str = Form(""), file: UploadFile | None = File(None)):
+    def send(cid: str, text: str = Form(""), file: UploadFile | None = File(None), source_id: str = Form("")):
         if not db.conversation(cid):
             raise HTTPException(404, "대화가 없어요.")
         text = text.strip()
         attachment: Path | None = None
-        data: dict = {}
+        if source_id and file and file.filename:
+            raise HTTPException(400, "참고자료는 한 개만 첨부할 수 있어요.")
+        if source_id:
+            attachment = source_path(source_id)
         if file and file.filename:
-            ext = Path(file.filename).suffix.lower()
-            if ext not in ALLOWED_UPLOADS:
-                raise HTTPException(400, "참고자료는 PDF나 PPTX만 올릴 수 있어요.")
-            name = re.sub(r"[^\w가-힣.\- ]", "_", Path(file.filename).name)[:120]
-            folder = jobs_dir / "_uploads" / cid
-            folder.mkdir(parents=True, exist_ok=True)
-            attachment = folder / name
-            attachment.write_bytes(await file.read())
-            data = {"attachment": name, "attachment_path": str(attachment)}
+            attachment = source_path(source_upload(file)["id"])
         if not text and not attachment:
             raise HTTPException(400, "메시지를 입력해 주세요.")
+        data = {"attachment": attachment.name, "attachment_path": str(attachment)} if attachment else {}
         db.add_message(cid, "user", "text", text, data=data)
         if not text:  # 파일만 올렸으면 다음 요청에서 쓴다
             db.add_message(cid, "agent", "text", f"{attachment.name}을(를) 받았어요. 어떤 개념의 영상을 만들까요?")
@@ -187,6 +206,26 @@ def create_app(cfg: dict) -> FastAPI:
         s = status()
         return [job_summary(j, jobs_dir, s["running"], s["queued"]) for j in db.jobs(limit=500)]
 
+    @app.get("/api/overview")
+    def overview():
+        s = status()
+        rows = db.jobs(limit=-1, include_deleted=True)
+        history = []
+        visible = []
+        videos = []
+        archived = set(cfg.get("web", {}).get("gallery_archived_jobs", []))
+        for row in rows:
+            if row["deleted"]:
+                cost = job_cost(jobs_dir / row["id"])
+            else:
+                summary = job_summary(row, jobs_dir, s["running"], s["queued"])
+                visible.append(summary)
+                cost = summary["cost"]
+                if summary["state"] == "DONE" and summary["has_final"]:
+                    videos.append(gallery_video(summary, jobs_dir, summary["id"] not in archived))
+            history.append({"created_at": row["created_at"], "state": row["state"], "cost": cost})
+        return {"jobs": visible, "cost_history": history, "videos": videos}
+
     def _row(job_id: str) -> dict:
         row = db.job(job_id)
         if not row:
@@ -198,8 +237,19 @@ def create_app(cfg: dict) -> FastAPI:
         s = status()
         return job_detail(_row(job_id), jobs_dir, s["running"], s["queued"], cfg)
 
+    @app.delete("/api/jobs/{job_id}")
+    def delete_job(job_id: str):
+        with runner.lock:
+            if job_id == runner.running or job_id in runner.queued:
+                raise HTTPException(409, "진행 중인 작업은 삭제할 수 없어요.")
+            if not db.delete_completed_job(job_id):
+                _row(job_id)
+                raise HTTPException(409, "완성된 작업만 삭제할 수 있어요.")
+        return {"ok": True}
+
     @app.get("/api/jobs/{job_id}/events")
     def events(job_id: str, after: int = 0):
+        _row(job_id)
         return db.events(job_id, after)
 
     @app.post("/api/jobs/{job_id}/decision")
@@ -261,11 +311,13 @@ def create_app(cfg: dict) -> FastAPI:
 
     @app.get("/api/jobs/{job_id}/file/{rel:path}")
     def job_file(job_id: str, rel: str):
+        _row(job_id)
         base = (jobs_dir / job_id).resolve()
         p = (base / rel).resolve()
         if not p.is_relative_to(base) or not p.is_file():
             raise HTTPException(404, "파일이 없어요.")
-        return FileResponse(p)
+        headers = {"Cache-Control": "no-cache"} if rel == "thumbnail.jpg" else None
+        return FileResponse(p, headers=headers)
 
     # ---- 실시간 갱신: 무언가 바뀌면 알려 주고, 화면이 필요한 것을 다시 불러온다 ----
     @app.get("/api/stream")

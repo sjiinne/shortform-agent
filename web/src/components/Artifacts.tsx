@@ -1,11 +1,31 @@
 import { fileUrl } from "../api";
-import type { JobDetail, Plan, Review, Script, Storyboard } from "../types";
+import type { Fact, JobDetail, Plan, Review, Script, Storyboard } from "../types";
 import { charCount, secs } from "../util";
+
+function WebEvidence({ job, facts }: { job: JobDetail; facts: Fact[] }) {
+  const sources = new Map((job.artifacts.web_sources ?? []).map((source) => [source.url, source]));
+  const web = facts.filter((fact) => /^web:https?:\/\//i.test(fact.source));
+  if (!web.length) return null;
+  return (
+    <div className="note-box">
+      <div className="note-title">웹 출처</div>
+      {web.map((fact) => {
+        const url = fact.source.slice(4);
+        const source = sources.get(url);
+        return (
+          <div className="small" key={fact.id}>
+            <div>[{fact.id}] {fact.statement}</div>
+            <a href={url} target="_blank" rel="noreferrer">{source?.title || url}</a>
+            {fact.quote && <blockquote className="muted">{fact.quote}</blockquote>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export function OutlineView({ plan, job }: { plan: Plan; job: JobDetail }) {
   const facts = new Map((job.artifacts.research?.facts ?? []).map((f) => [f.id, f]));
-  const web = (job.artifacts.research?.facts ?? []).filter((f) => f.source.startsWith("web:"));
-  const used = new Set(plan.outline.flatMap((s) => s.fact_ids));
   return (
     <div className="art">
       <dl className="kv">
@@ -53,18 +73,7 @@ export function OutlineView({ plan, job }: { plan: Plan; job: JobDetail }) {
           </li>
         ))}
       </ol>
-      {web.length > 0 && (
-        <div className="note-box">
-          <div className="note-title">웹 보충 사실 · 출처를 확인해 주세요</div>
-          {web.map((f) => (
-            <div key={f.id} className="small">
-              [{f.id}] {f.statement}{" "}
-              <a href={f.source.slice(4)} target="_blank" rel="noreferrer">출처</a>{" "}
-              <span className="muted">({used.has(f.id) ? "개요에 사용" : "미사용"})</span>
-            </div>
-          ))}
-        </div>
-      )}
+      <WebEvidence job={job} facts={[...facts.values()]} />
       {(job.artifacts.research?.gaps ?? []).length > 0 && (
         <div className="muted small">다루지 않기로 한 것: {job.artifacts.research!.gaps.join("; ")}</div>
       )}
@@ -80,7 +89,11 @@ function Score({ label, v }: { label: string; v: number }) {
   );
 }
 
-export function ScriptView({ script, review, onHook }: { script: Script; review: Review | null; onHook?: (h: string) => void }) {
+export function ScriptView({ script, review, job, onHook }: {
+  script: Script; review: Review | null; job: JobDetail; onHook?: (h: string) => void;
+}) {
+  const webFacts = (job.artifacts.research?.facts ?? []).filter((fact) => fact.source.startsWith("web:"));
+  const linked = new Set(script.scenes.flatMap((scene) => scene.fact_ids ?? []));
   const total = script.scenes.reduce((n, s) => n + charCount(s.narration), 0);
   const factBy = new Map<number, Review["fact_issues"]>();
   for (const f of review?.fact_issues ?? []) factBy.set(f.scene_id, [...(factBy.get(f.scene_id) ?? []), f]);
@@ -112,6 +125,7 @@ export function ScriptView({ script, review, onHook }: { script: Script; review:
               <div className="muted small">
                 화면: {s.visual_intent} · {charCount(s.narration)}자
               </div>
+              <WebEvidence job={job} facts={webFacts.filter((fact) => s.fact_ids?.includes(fact.id))} />
               {(factBy.get(s.scene_id) ?? []).filter((f) => f.grounding !== "source").map((f, i) => (
                 <div key={i} className={`flag ${f.grounding === "error" ? "flag-bad" : "flag-warn"}`}>
                   {f.grounding === "error" ? "사실 오류" : "자료 밖 지식"}: {f.sentence}
@@ -127,6 +141,7 @@ export function ScriptView({ script, review, onHook }: { script: Script; review:
           </li>
         ))}
       </ol>
+      {!webFacts.some((fact) => linked.has(fact.id)) && <WebEvidence job={job} facts={webFacts} />}
       {review && review.hook_alternatives.length > 0 && (
         <div className="note-box">
           <div className="note-title">훅 후보{onHook ? " · 누르면 수정 요청에 넣어요" : ""}</div>
@@ -155,7 +170,7 @@ export function StoryboardView({
     <div className="art">
       {board.example_on_screen && <div className="small">관통 예시(화면 문구): <b>{board.example_on_screen}</b></div>}
       <ol className="scenes">
-        {board.shots.map((sh) => (
+        {board.shots.map((sh, index) => (
           <li key={sh.scene_id}>
             <span className="num">{sh.scene_id}</span>
             <div>
@@ -164,9 +179,14 @@ export function StoryboardView({
                 <span className="tag">{sh.relation.type}</span> {sh.relation.statement}
               </div>
               <div className="muted small">
-                구도 {sh.layout} · 주인공 {sh.focus}
+                {index === 0 && sh.illustration
+                  ? `생성 삽화 · 구도는 이미지 모델이 결정 · 대체 무대 ${sh.layout}`
+                  : `구도 ${sh.layout} · 주인공 ${sh.focus}`}
                 {sh.carry && ` · 이어짐: ${sh.carry}`}
               </div>
+              {index === 0 && sh.illustration && (
+                <div className="small">{sh.illustration.focal_detail || sh.focus}</div>
+              )}
               {sh.build.length > 0 && (
                 <div className="build">
                   {sh.build.map((b, i) => (
@@ -248,15 +268,30 @@ export function PreviewView({
 
 export function FinalView({ job }: { job: JobDetail }) {
   if (!job.final_video) return null;
+  const linked = new Set(job.artifacts.script?.scenes.flatMap((scene) => scene.fact_ids ?? []));
+  const facts = job.artifacts.research?.facts ?? [];
   return (
     <div className="final">
-      <video className="video" src={fileUrl(job.id, job.final_video)} controls preload="metadata" />
+      <video className="video" src={fileUrl(job.id, job.final_video)}
+        poster={job.thumbnail ? fileUrl(job.id, job.thumbnail, job.thumbnail_version) : undefined} controls preload="metadata" />
       <div className="row gap">
-        <a className="btn" href={fileUrl(job.id, job.final_video)} download={`${job.concept}.mp4`}>영상 받기</a>
+        <a className="btn" href={fileUrl(job.id, job.final_video)} download={`${job.title ?? job.concept}.mp4`}>영상 받기</a>
         {job.final_srt && (
-          <a className="btn ghost" href={fileUrl(job.id, job.final_srt)} download={`${job.concept}.srt`}>자막 받기</a>
+          <a className="btn ghost" href={fileUrl(job.id, job.final_srt)} download={`${job.title ?? job.concept}.srt`}>자막 받기</a>
         )}
       </div>
+      <WebEvidence job={job} facts={facts.filter((fact) => !linked.size || linked.has(fact.id))} />
+    </div>
+  );
+}
+
+export function ThumbnailView({ job }: { job: JobDetail }) {
+  if (!job.thumbnail) return null;
+  const url = fileUrl(job.id, job.thumbnail, job.thumbnail_version);
+  return (
+    <div className="final">
+      <img className="video" src={url} alt={`${job.title ?? job.concept} 영상 썸네일`} />
+      <a className="btn" href={url} download={`${job.title ?? job.concept}-썸네일.jpg`}>썸네일 받기</a>
     </div>
   );
 }

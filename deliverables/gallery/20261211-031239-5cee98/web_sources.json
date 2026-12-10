@@ -1,0 +1,17 @@
+[
+  {
+    "url": "https://learn.microsoft.com/ko-kr/dotnet/ai/conceptual/understanding-tokens",
+    "title": "토큰 이해 - .NET | Microsoft Learn",
+    "content": "LLM(큰 언어 모델)을 사용하는 경우 텍스트는 먼저 토큰이라는 단위(단어, 문자 집합 또는 단어와 문장 부호의 조합)로 구분됩니다."
+  },
+  {
+    "url": "https://help.openai.com/en/articles/4936856-understanding-and-counting-tokens",
+    "title": "Understanding and counting tokens | OpenAI Help Center",
+    "content": "A token count is not the same as a word count. The same text can produce different token counts depending on the model, its encoding, and the language.\nReasoning tokens are not visible as answer text, but they count toward output usage and are billed as output tokens."
+  },
+  {
+    "url": "https://huggingface.co/learn/agents-course/ko/unit1/what-are-llms",
+    "title": "LLM이란? · Hugging Face",
+    "content": "간단하지만 매우 효과적인 LLM의 핵심 원리: 이전 시퀀스를 기반으로 다음 토큰을 예측하는 것입니다."
+  }
+]

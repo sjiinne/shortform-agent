@@ -21,4 +21,7 @@ export const api = {
   del: <T,>(p: string) => call<T>("DELETE", p),
 };
 
-export const fileUrl = (jobId: string, rel: string) => `/api/jobs/${jobId}/file/${rel}`;
+export function fileUrl(jobId: string, rel: string, version?: string | null): string {
+  const path = `/api/jobs/${jobId}/file/${rel}`;
+  return version ? `${path}?v=${encodeURIComponent(version)}` : path;
+}

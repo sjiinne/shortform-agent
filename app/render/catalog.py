@@ -12,7 +12,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from app.schemas import SceneSpec
+from app.schemas import SceneSpec, Shot
 
 ICON_INDEX = Path(__file__).resolve().parents[2] / "assets" / "icons" / "index.json"
 
@@ -28,12 +28,12 @@ CATALOG: dict[str, dict] = {
             "stage": "{kind, ...}. kind별 필드: "
                      "chat{messages:[{who: user|ai, text: 22자 이내}], 1~3개} | "
                      "blocked{from:{icon,label}, to:{icon,label}} (A가 B에 닿지 못함) | "
-                     "steps{steps:[2~3개 동사], source:[이름 풀이 낱말, 선택], letters:[약어 글자, 선택], english:[영어 원어, 선택], arrows: 선택 bool} "
-                     "(약어 이름 풀이는 letters·english·source를 함께: R=Retrieval=검색=찾고) | "
+                     "steps{steps:[2~3개 단계 이름], mode: rows(세로 절차)|flow(가로 흐름)|acronym(약어 풀이), source:[뜻, 선택], letters:[약어 글자, 선택], english:[영어 원어, 선택], arrows: 선택 bool} "
+                     "(약어 이름 풀이에는 acronym, letters·source 필수, english는 선택. 이름을 풀 때 같은 뜻의 동사를 화면에 반복하지 않음) | "
                      "search{query: 14자 이내, docs: 3~6, hit: 0부터, miss: 선택 bool(엉뚱한 조각을 찾은 경우 빨강+X)} (자료 더미에서 찾기) | "
                      "attach{query, piece: 14자 이내} (찾은 조각을 질문에 붙여 건넴) | "
                      "answer{query, piece, answer: 16자 이내, source: 16자 이내} (근거 보고 답함) | "
-                     "myth{wrong:{icon,label}, right:{icon,label}} (A가 아니라 B) | "
+                     "myth{mode: text(기본)|icons, wrong:{label,icon: 선택}, right:{label,icon: 선택}} (오해와 실제 동작은 기본적으로 문구·취소선·체크로 표시) | "
                      "fill{sentence: 14자 이내, 빈칸은 ___, options:[{text: 6자 이내, likely: bool}] 2~4개} "
                      "(문장 빈칸에 들어갈 말 후보 중 그럴듯한 것을 골라 채움. AI가 다음 말을 고르는 방식) | "
                      "split{sentence: 14자 이내(선택), tokens: [조각들] 2~8개, 각 5자 이내, label: 선택, "
@@ -64,7 +64,7 @@ CATALOG: dict[str, dict] = {
                      "(둘 중 선택한 가지 강조, 또는 움직이는 표시가 실제로 한 경로를 통과) | "
                      "region{label: 영역 이름 1~12자, capacity: 슬롯 수 1~4, items:[{id,label: 1~8자}] 1~6개, mode: column(기본)|tray} "
                      "(세로 목록과 가로 트레이 중 선택. 카드는 insert 전까지 숨김) | "
-                     "board{layout: row|column|grid|ring, items:[{id, label: 8자 이내, icon: 선택}] 1~6개, "
+                     "board{layout: row|column|grid|ring, mode: cards(기본)|nodes(필요할 때 원형 아이콘), items:[{id, label: 8자 이내, icon: 선택}] 1~6개, "
                      "groups: 선택 [{label: 8자 이내, ids:[item id]}] 2개까지, links: 선택 [{from, to, label: 6자 이내 선택}] 6개까지} "
                      "(범용 무대: 카드, 점선 묶음 상자, 화살표. 전용 무대가 없는 관계에만 쓴다. "
                      "포함·구성은 groups, 흐름·전달은 links, 반복은 layout ring + 고리처럼 이어지는 links, 비교는 row 두 카드)",
@@ -106,6 +106,9 @@ CATALOG: dict[str, dict] = {
             "rejoin": {"_": "parts: 분리된 조각이 이동해 다시 한 덩어리가 됨"},
             "visit": {"index": "trace: 읽거나 처리한 구간 번호(0부터)"},
             "skip": {"index": "trace: 건너뛴 구간 번호(0부터)"},
+            "frame_all": {"_": "trace document continuous: 글 전체의 범위 테두리를 강조"},
+            "scan_all": {"_": "trace document continuous: 한 문서 전체를 위에서 아래로 훑음"},
+            "outcome": {"index": "trace document: 문서 아래에서 증가하는 지표 번호(0부터)"},
             "choose_path": {"index": "branch: 선택 경로 0 또는 1"},
             "insert": {"id": "들어오는 카드 ID", "slot": "region에서만 0부터 세는 빈 슬롯 번호"},
             "remove": {"id": "빠지는 카드 ID"},
@@ -238,7 +241,7 @@ CHAPTER_KINDS = {
     "region": {"insert", "remove", "replace"},
     "meter": {"level"},
     "compare": {"compare_row"},
-    "trace": {"visit", "skip"},
+    "trace": {"visit", "skip", "frame_all", "scan_all", "outcome"},
     "surface": {"place_item", "show_units"},
     "tree": {"reveal_node"},
     "layers": {"reveal_layer"},
@@ -249,6 +252,9 @@ CHAPTER_KINDS = {
     "board": {"show", "show_all", "group", "link", "highlight", "cross", "check", "insert", "remove", "replace", "transfer"},
 }
 CHAPTER_MODES = {
+    "steps": ("rows", "flow", "acronym"),
+    "myth": ("text", "icons"),
+    "board": ("cards", "nodes"),
     "meter": ("bar", "cells"),
     "compare": ("table", "spotlight"),
     "trace": ("cards", "document", "track"),
@@ -302,7 +308,7 @@ RELATIONS: dict[str, dict] = {
                    "layouts": ["MeaningMap", "Chapter:map"]},
     "dialogue": {"desc": "예시 대화: 사람과 AI가 실제로 주고받는 말", "example": "휴가 규정을 물었더니 지어냈다",
                  "layouts": ["ChatBubbles", "Chapter:chat"]},
-    "summary": {"desc": "정리: 핵심 한두 문장으로 마무리", "example": "결국 찾은 근거로 답하는 것",
+    "summary": {"desc": "이전 콘티 호환용. 새 마무리는 visual_intent.role을 closing으로 두고 실제 화면의 관계(조건 분기·비교·대화 등)를 선택한다", "example": "결국 찾은 근거로 답하는 것",
                 "layouts": ["TitleCard", "Chapter:steps"]},
     "state": {"desc": "자료구조의 상태 변화 (스택 등)", "example": "A를 넣고 B를 넣고 B를 꺼낸다",
               "layouts": ["StackViz", "Chapter:board"]},
@@ -517,7 +523,8 @@ def _check_params(t: str, p: dict, err) -> None:
         elif kind in ("blocked", "myth"):
             for k in (("from", "to") if kind == "blocked" else ("wrong", "right")):
                 o = st.get(k) or {}
-                check_icon(o.get("icon"), f"stage.{k}")
+                if kind == "blocked" or st.get("mode") == "icons":
+                    check_icon(o.get("icon"), f"stage.{k}")
                 if not o.get("label") or _width(o["label"]) > 8:
                     err(f"stage.{k}.label은 1~8자")
         elif kind == "steps":
@@ -527,6 +534,10 @@ def _check_params(t: str, p: dict, err) -> None:
             for k in ("source", "letters", "english"):
                 if st.get(k) and len(st[k]) != len(ss):
                     err(f"steps: {k}는 steps와 개수가 같아야 합니다")
+            if st.get("mode") == "acronym" and (not st.get("letters") or not st.get("source")):
+                err("steps: acronym 모드는 letters와 source가 필요합니다")
+            if st.get("mode") == "flow" and st.get("letters"):
+                err("steps: 약어를 표시하려면 acronym 또는 rows 모드를 쓰세요")
             if st.get("english") and any(_width(x) > 11 for x in st["english"]):
                 err("steps: english 각 11자 이내")
         elif kind in ("search", "attach", "answer"):
@@ -828,6 +839,20 @@ def _check_beat(t: str, p: dict, b, state: dict, err, *, storyboard: bool = Fals
             if a in CHAPTER_KINDS[kind]:
                 _check_reusable_stage(kind, p["stage"], a, args, state, err)
             return
+        if kind == "trace" and a == "outcome":
+            stage = p["stage"]
+            outcomes = stage.get("outcomes")
+            index = args.get("index")
+            if (stage.get("mode") != "document" or not isinstance(outcomes, list)
+                    or not 1 <= len(outcomes) <= 2 or not all(_chapter_label(label, 8) for label in outcomes)
+                    or type(index) is not int or not 0 <= index < len(outcomes)):
+                err("trace: outcome은 document 모드에서 유효한 지표 번호를 지정해야 합니다")
+            return
+        if kind == "trace" and a in {"frame_all", "scan_all"}:
+            stage = p["stage"]
+            if stage.get("mode") != "document" or stage.get("continuous") is not True:
+                err(f"trace: {a}는 연속 문서 모드에서만 사용할 수 있습니다")
+            return
         indexed = {"meter": "levels", "compare": "rows", "trace": "parts", "branch": "paths"}
         if kind in indexed and a in CHAPTER_KINDS[kind]:
             stage = p["stage"]
@@ -1022,6 +1047,37 @@ def _place_map_groups(stage: dict) -> None:
         stage["query"].update(x=-0.9, y=0.0)
 
 
+def vary_step_layouts(shots: list[Shot], editable: set[int] | None = None) -> list[Shot]:
+    """Alternate consecutive step designs while keeping their semantic content and beats."""
+    result = []
+    previous_mode = None
+    for index, shot in enumerate(shots):
+        if shot.layout != "Chapter:steps":
+            previous_mode = None
+            result.append(shot)
+            continue
+        stage = shot.params.get("stage", {})
+        has_letters = bool(stage.get("letters"))
+        can_spell = has_letters and bool(stage.get("source"))
+        mode = stage.get("mode", "acronym" if can_spell else "rows")
+        alternatives = ("acronym", "rows") if can_spell else ("rows",) if has_letters else ("rows", "flow")
+        if editable is None or shot.scene_id in editable:
+            following = shots[index + 1] if index + 1 < len(shots) else None
+            next_mode = None
+            if editable is not None and following and following.scene_id not in editable and following.layout == shot.layout:
+                next_stage = following.params.get("stage", {})
+                default = "acronym" if next_stage.get("letters") and next_stage.get("source") else "rows"
+                next_mode = next_stage.get("mode", default)
+            blocked = {previous_mode, next_mode}
+            if mode in blocked:
+                mode = next((option for option in alternatives if option not in blocked), mode)
+            if mode != stage.get("mode", "rows"):
+                shot = shot.model_copy(update={"params": {**shot.params, "stage": {**stage, "mode": mode}}})
+        result.append(shot)
+        previous_mode = shot.params.get("stage", {}).get("mode", "rows")
+    return result
+
+
 def shot_to_spec(shot, duration: float = 0.0) -> SceneSpec:
     """승인된 콘티 한 장을 템플릿 명세로 바꾼다. LLM 없이 그대로 옮긴다."""
     from app.schemas import Beat
@@ -1128,7 +1184,11 @@ def validate_spec(spec: SceneSpec, narration: str, *, storyboard: bool = False) 
             err(f"'{b.action}' 비트에 at_word가 없습니다")
         else:
             target = _norm(b.at_word)
-            idx = next((i for i in range(cursor, len(words)) if target and target == _norm(words[i])), None)
+            # Two visual beats can intentionally start on the same spoken word.
+            if target and cursor and target == _norm(words[cursor - 1]):
+                idx = cursor - 1
+            else:
+                idx = next((i for i in range(cursor, len(words)) if target and target == _norm(words[i])), None)
             if idx is None:
                 err(f"at_word '{b.at_word}'가 내레이션에 띄어쓰기 단위로 그대로 없거나 앞 비트보다 앞에 있습니다. "
                     f"내레이션 단어 중 하나를 그대로 복사하세요.")

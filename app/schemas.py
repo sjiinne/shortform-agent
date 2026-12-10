@@ -27,6 +27,7 @@ class ResearchFact(BaseModel):
     kind: Literal["definition", "key_point", "example", "misconception", "limit", "prerequisite"]
     source: str = Field(description="근거 위치: 'p.3'처럼 참고자료 페이지, '개념지식', 또는 웹 보충은 'web:<URL>'")
     importance: int = Field(2, ge=1, le=3, description="3=핵심, 2=있으면 좋음, 1=참고")
+    quote: str = Field("", description="웹 검색 발췌에 포함된 원문 인용")
 
 
 class LectureItem(BaseModel):
@@ -66,16 +67,15 @@ class WebSource(BaseModel):
     content: str = Field("", description="검색 엔진이 돌려준 본문 발췌")
 
 
-class WebFinding(BaseModel):
+class WebResearchFinding(BaseModel):
     statement: str = Field(description="비전공자도 읽을 수 있게 정리한 사실 한 문장")
     kind: Literal["definition", "key_point", "example", "misconception", "limit", "prerequisite"]
-    url: str = Field(description="이 사실의 근거가 된 검색 결과 URL (검색 결과에 있는 것만)")
+    url: str = Field(description="이 사실의 근거가 된 검색 결과 URL")
+    quote: str = Field(min_length=12, max_length=350, description="출처의 발췌에서 그대로 옮긴 문장")
 
 
-class WebFindings(BaseModel):
-    """웹 보충 조사 출력."""
-
-    facts: list[WebFinding] = Field(default_factory=list)
+class WebResearchFindings(BaseModel):
+    facts: list[WebResearchFinding] = Field(max_length=6)
 
 
 class OutlineScene(BaseModel):
@@ -101,7 +101,7 @@ class Plan(BaseModel):
     example: str = Field("", description="영상 전체를 관통하는 구체적 예시 하나. 예: '회사 휴가 규정을 묻는 질문'")
     num_scenes: int = Field(ge=1, le=10)
     is_simple: bool = Field(False, description="간단한 개념이면 40초 미만도 허용")
-    target_chars: int = Field(380, description="내레이션 목표 글자 수")
+    target_chars: int = Field(370, description="내레이션 목표 글자 수")
     outline: list[OutlineScene] = Field(default_factory=list)
     lecture_items: list[LectureItem] = Field(default_factory=list, max_length=8)
     source_pages: list[int] = Field(default_factory=list, description="시스템이 개요의 fact_ids에서 채운다")
@@ -113,6 +113,7 @@ class ScriptScene(BaseModel):
     scene_id: int
     narration: str
     visual_intent: str
+    fact_ids: list[str] = Field(default_factory=list, description="장면 내용의 근거가 되는 조사 사실 ID")
 
 
 class DirectScene(ScriptScene):
@@ -280,10 +281,21 @@ class ObjectMotion(BaseModel):
     end_scale: float = Field(1, ge=.35, le=1.5)
 
 
+class VisualIntent(BaseModel):
+    """Why this shot needs its chosen visual, independent of the renderer."""
+
+    role: Literal["hook", "definition", "mechanism", "example", "application", "comparison", "caution", "closing"]
+    takeaway: str = Field(min_length=1, max_length=120, description="시청자가 이 장면에서 알아야 할 핵심 하나")
+    evidence: str = Field(min_length=1, max_length=160, description="확정 대본에서 그대로 옮긴 근거 구절")
+    visual_action: str = Field(min_length=1, max_length=120, description="이 메시지를 전달하는 화면의 관계나 동작")
+    continues_scene_id: int | None = Field(None, ge=1, description="같은 대상의 위치나 상태가 직전 장면에서 이어질 때만 기입")
+
+
 class Shot(BaseModel):
     """콘티 한 장(화면 하나). 대본이 확정된 뒤, 장면 내레이션에 맞춰 화면 구성을 계획한다."""
 
     scene_id: int
+    visual_intent: VisualIntent | None = Field(None, description="템플릿을 고르기 전에 결정한 장면 역할과 근거")
     relation: Relation = Field(description="이 화면이 보여줄 요소들의 의미 관계")
     layout: str = Field(description="관계에 맞는 구도. 예: Chapter:search, IconStage:pipeline, FlowDiagram")
     focus: str = Field(description="시선이 가야 할 주인공 하나")

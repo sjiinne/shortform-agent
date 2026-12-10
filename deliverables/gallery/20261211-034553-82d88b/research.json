@@ -1,0 +1,43 @@
+{
+  "concept": "토큰",
+  "core_idea": "토큰은 OpenAI 모델이 텍스트를 처리할 때 쓰는 단위이고, 글자, 단어의 일부, 단어 전체, 문장 부호 중 하나일 수 있습니다.",
+  "summary": "토큰은 OpenAI 모델이 텍스트를 처리할 때 쓰는 단위이고, 글자, 단어의 일부, 단어 전체, 문장 부호 중 하나일 수 있습니다. Microsoft 문서에 따르면 큰 언어 모델(LLM)을 쓸 때 텍스트는 먼저 토큰이라는 단위로 나뉩니다. 토큰 수는 단어 수와 같지 않으며, 같은 글이라도 모델, 인코딩 방식, 언어에 따라 토큰 수가 달라질 수 있습니다. LLM에는 입력과 출력에 쓸 수 있는 최대 토큰 수가 정해져 있습니다.",
+  "facts": [
+    {
+      "id": "W1",
+      "statement": "토큰은 OpenAI 모델이 텍스트를 처리할 때 쓰는 단위이고, 글자, 단어의 일부, 단어 전체, 문장 부호 중 하나일 수 있습니다.",
+      "kind": "definition",
+      "source": "web:https://help.openai.com/en/articles/4936856-understanding-and-counting-tokens",
+      "importance": 3,
+      "quote": "Tokens are the units that OpenAI models use to process text. A token can represent a character, part of a word, a whole word, or punctuation."
+    },
+    {
+      "id": "W2",
+      "statement": "Microsoft 문서에 따르면 큰 언어 모델(LLM)을 쓸 때 텍스트는 먼저 토큰이라는 단위로 나뉩니다.",
+      "kind": "key_point",
+      "source": "web:https://learn.microsoft.com/ko-kr/dotnet/ai/conceptual/understanding-tokens",
+      "importance": 2,
+      "quote": "LLM(큰 언어 모델)을 사용하는 경우 텍스트는 먼저 토큰이라는 단위(단어, 문자 집합 또는 단어와 문장 부호의 조합)로 구분됩니다."
+    },
+    {
+      "id": "W3",
+      "statement": "토큰 수는 단어 수와 같지 않으며, 같은 글이라도 모델, 인코딩 방식, 언어에 따라 토큰 수가 달라질 수 있습니다.",
+      "kind": "misconception",
+      "source": "web:https://help.openai.com/en/articles/4936856-understanding-and-counting-tokens",
+      "importance": 2,
+      "quote": "A token count is not the same as a word count. The same text can produce different token counts depending on the model, its encoding, and the language."
+    },
+    {
+      "id": "W4",
+      "statement": "LLM에는 입력과 출력에 쓸 수 있는 최대 토큰 수가 정해져 있습니다.",
+      "kind": "limit",
+      "source": "web:https://learn.microsoft.com/ko-kr/dotnet/ai/conceptual/understanding-tokens",
+      "importance": 2,
+      "quote": "LLM에는 입력 및 출력에 대한 최대 토큰 수가 있습니다."
+    }
+  ],
+  "lecture_items": [],
+  "lecture_coverage_uncertain": false,
+  "prerequisites": [],
+  "gaps": []
+}

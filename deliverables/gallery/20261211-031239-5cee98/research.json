@@ -1,0 +1,43 @@
+{
+  "concept": "토큰",
+  "core_idea": "토큰은 LLM이 텍스트를 나누어 처리하는 단위이며, 단어 전체일 수도 있고 단어의 일부나 문장 부호일 수도 있다.",
+  "summary": "토큰은 LLM이 텍스트를 나누어 처리하는 단위이며, 단어 전체일 수도 있고 단어의 일부나 문장 부호일 수도 있다. 토큰 수는 단어 수와 같지 않으며, 같은 문장이라도 모델이나 언어에 따라 토큰 수가 달라질 수 있다. 추론 모델이 내부에서 사용하는 토큰은 답변 글에 보이지 않아도 출력 토큰으로 계산되어 비용에 포함된다. LLM은 이전까지의 토큰 시퀀스를 바탕으로 다음 토큰을 예측하는 방식으로 글을 만들어 낸다.",
+  "facts": [
+    {
+      "id": "W1",
+      "statement": "토큰은 LLM이 텍스트를 나누어 처리하는 단위이며, 단어 전체일 수도 있고 단어의 일부나 문장 부호일 수도 있다.",
+      "kind": "definition",
+      "source": "web:https://learn.microsoft.com/ko-kr/dotnet/ai/conceptual/understanding-tokens",
+      "importance": 3,
+      "quote": "LLM(큰 언어 모델)을 사용하는 경우 텍스트는 먼저 토큰이라는 단위(단어, 문자 집합 또는 단어와 문장 부호의 조합)로 구분됩니다."
+    },
+    {
+      "id": "W2",
+      "statement": "토큰 수는 단어 수와 같지 않으며, 같은 문장이라도 모델이나 언어에 따라 토큰 수가 달라질 수 있다.",
+      "kind": "misconception",
+      "source": "web:https://help.openai.com/en/articles/4936856-understanding-and-counting-tokens",
+      "importance": 2,
+      "quote": "A token count is not the same as a word count. The same text can produce different token counts depending on the model, its encoding, and the language."
+    },
+    {
+      "id": "W3",
+      "statement": "추론 모델이 내부에서 사용하는 토큰은 답변 글에 보이지 않아도 출력 토큰으로 계산되어 비용에 포함된다.",
+      "kind": "limit",
+      "source": "web:https://help.openai.com/en/articles/4936856-understanding-and-counting-tokens",
+      "importance": 2,
+      "quote": "Reasoning tokens are not visible as answer text, but they count toward output usage and are billed as output tokens."
+    },
+    {
+      "id": "W4",
+      "statement": "LLM은 이전까지의 토큰 시퀀스를 바탕으로 다음 토큰을 예측하는 방식으로 글을 만들어 낸다.",
+      "kind": "key_point",
+      "source": "web:https://huggingface.co/learn/agents-course/ko/unit1/what-are-llms",
+      "importance": 2,
+      "quote": "간단하지만 매우 효과적인 LLM의 핵심 원리: 이전 시퀀스를 기반으로 다음 토큰을 예측하는 것입니다."
+    }
+  ],
+  "lecture_items": [],
+  "lecture_coverage_uncertain": false,
+  "prerequisites": [],
+  "gaps": []
+}

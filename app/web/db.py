@@ -36,6 +36,9 @@ CREATE TABLE IF NOT EXISTS job_links (
     job_id TEXT PRIMARY KEY,
     conv_id TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS deleted_jobs (
+    job_id TEXT PRIMARY KEY
+);
 CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     job_id TEXT NOT NULL,
@@ -82,7 +85,9 @@ class WebDB:
         with self.conn() as c:
             rows = c.execute("""
                 SELECT v.*, (SELECT j.id FROM job_links l JOIN jobs j ON j.id = l.job_id
-                             WHERE l.conv_id = v.id ORDER BY j.created_at DESC LIMIT 1) AS job_id
+                             WHERE l.conv_id = v.id AND NOT EXISTS (
+                                 SELECT 1 FROM deleted_jobs d WHERE d.job_id = j.id
+                             ) ORDER BY j.created_at DESC LIMIT 1) AS job_id
                 FROM conversations v ORDER BY v.updated_at DESC""").fetchall()
             out = []
             for r in rows:
@@ -138,7 +143,13 @@ class WebDB:
 
     def messages(self, cid: str, limit: int = 500) -> list[dict]:
         with self.conn() as c:
-            rows = c.execute("SELECT * FROM messages WHERE conv_id=? ORDER BY id DESC LIMIT ?", (cid, limit)).fetchall()
+            rows = c.execute("""
+                SELECT * FROM messages m WHERE conv_id=?
+                AND (m.kind NOT IN ('approval', 'run', 'result') OR NOT EXISTS (
+                    SELECT 1 FROM deleted_jobs d WHERE d.job_id = m.job_id
+                ))
+                ORDER BY id DESC LIMIT ?
+            """, (cid, limit)).fetchall()
         return [_msg(r) for r in reversed(rows)]
 
     def open_messages(self, job_id: str, kind: str) -> list[dict]:
@@ -158,12 +169,14 @@ class WebDB:
             r = c.execute("SELECT conv_id FROM job_links WHERE job_id=?", (job_id,)).fetchone()
             return r["conv_id"] if r else None
 
-    def jobs(self, limit: int = 200, conv_id: str | None = None) -> list[dict]:
-        q = "SELECT j.*, l.conv_id FROM jobs j LEFT JOIN job_links l ON l.job_id = j.id"
-        args: tuple = ()
+    def jobs(self, limit: int = 200, conv_id: str | None = None, *, include_deleted: bool = False) -> list[dict]:
+        q = ("SELECT j.*, l.conv_id, d.job_id IS NOT NULL AS deleted FROM jobs j "
+             "LEFT JOIN job_links l ON l.job_id = j.id LEFT JOIN deleted_jobs d ON d.job_id = j.id "
+             "WHERE (? OR d.job_id IS NULL)")
+        args: tuple = (include_deleted,)
         if conv_id:
-            q += " WHERE l.conv_id = ?"
-            args = (conv_id,)
+            q += " AND l.conv_id = ?"
+            args += (conv_id,)
         with self.conn() as c:
             rows = c.execute(q + " ORDER BY j.created_at DESC LIMIT ?", (*args, limit)).fetchall()
         return [dict(r) for r in rows]
@@ -171,8 +184,18 @@ class WebDB:
     def job(self, job_id: str) -> dict | None:
         with self.conn() as c:
             r = c.execute("SELECT j.*, l.conv_id FROM jobs j LEFT JOIN job_links l ON l.job_id = j.id "
-                          "WHERE j.id=?", (job_id,)).fetchone()
+                          "WHERE j.id=? AND NOT EXISTS (SELECT 1 FROM deleted_jobs d WHERE d.job_id=j.id)",
+                          (job_id,)).fetchone()
             return dict(r) if r else None
+
+    def delete_completed_job(self, job_id: str) -> bool:
+        """Remove a completed job from the web app and retain its cost records."""
+        with self.conn() as c:
+            c.execute("""
+                INSERT OR IGNORE INTO deleted_jobs (job_id)
+                SELECT id FROM jobs WHERE id=? AND state='DONE'
+            """, (job_id,))
+            return c.execute("SELECT 1 FROM deleted_jobs WHERE job_id=?", (job_id,)).fetchone() is not None
 
     def set_job_state(self, job_id: str, state: str, note: str = "") -> None:
         with self.conn() as c:
@@ -203,7 +226,8 @@ class WebDB:
                                              (SELECT IFNULL(MAX(id),0) FROM events),
                                              (SELECT IFNULL(MAX(updated_at),0) FROM jobs),
                                              (SELECT IFNULL(MAX(updated_at),0) FROM conversations),
-                                             (SELECT COUNT(*) FROM conversations)""").fetchone())
+                                             (SELECT COUNT(*) FROM conversations),
+                                             (SELECT COUNT(*) FROM deleted_jobs)""").fetchone())
 
 
 def _msg(r: sqlite3.Row) -> dict:

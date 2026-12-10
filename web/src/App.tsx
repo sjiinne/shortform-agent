@@ -5,7 +5,8 @@ import type { Conv, Status } from "./types";
 import { ConversationsPage } from "./components/Conversations";
 import { Icon } from "./components/Icons";
 import { JobView } from "./components/JobPanel";
-import { JobsView, Overview } from "./components/Jobs";
+import { Gallery, JobsView, Overview } from "./components/Jobs";
+import { SourcesPage } from "./components/Sources";
 
 export default function App() {
   const [authed, setAuthed] = useState<boolean | null>(null);
@@ -55,9 +56,11 @@ function Login({ onDone }: { onDone: () => void }) {
 }
 
 const NAV: [string, string, string][] = [
-  ["", "개요", "overview"],
+  ["", "홈", "overview"],
+  ["gallery", "갤러리", "clip"],
   ["c", "대화", "chat"],
   ["jobs", "작업 기록", "jobs"],
+  ["sources", "자료 저장소", "file"],
 ];
 
 function Shell({ onLogout }: { onLogout: () => void }) {
@@ -106,7 +109,9 @@ function Shell({ onLogout }: { onLogout: () => void }) {
       <main className="main">
         <button className="icon-btn menu" onClick={() => setNavOpen(true)} aria-label="메뉴">☰</button>
         {view === "" && <Overview go={go} />}
-        {view === "c" && <ConversationsPage cid={route[1] ?? null} convs={convs} go={go} />}
+        {view === "gallery" && <Gallery go={go} />}
+        {view === "c" && <ConversationsPage cid={route[1] ?? null} sourceId={route[2]} convs={convs} go={go} />}
+        {view === "sources" && <SourcesPage go={go} />}
         {view === "jobs" && !route[1] && <JobsView onOpen={(id) => go(`/jobs/${id}`)} />}
         {view === "jobs" && route[1] && <JobView jobId={route[1]} go={go} />}
       </main>

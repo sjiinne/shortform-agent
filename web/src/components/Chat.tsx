@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
-import { useTick } from "../hooks";
-import type { JobDetail, Message, Stage } from "../types";
+import { useData, useTick } from "../hooks";
+import type { JobDetail, Message, SourceDocument, Stage } from "../types";
 import { stateLabel, tone, usd, when } from "../util";
 import { FinalView, OutlineView, PreviewView, ScriptView, StoryboardView } from "./Artifacts";
 import { Icon, StageIcon } from "./Icons";
@@ -30,10 +30,13 @@ function useJobDetails(ids: string[]): Record<string, JobDetail> {
 }
 
 export function Composer({
-  onSend, busy, hint, autoFocus,
-}: { onSend: (text: string, file: File | null) => Promise<void>; busy?: boolean; hint?: string; autoFocus?: boolean }) {
+  onSend, busy, hint, autoFocus, initialSourceId,
+}: { onSend: SendMessage; busy?: boolean; hint?: string; autoFocus?: boolean; initialSourceId?: string }) {
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [sourceId, setSourceId] = useState(initialSourceId ?? "");
+  const [showSources, setShowSources] = useState(false);
+  const { data: sources, error: sourceError } = useData<SourceDocument[]>(showSources || sourceId ? "/api/sources" : null);
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -48,19 +51,28 @@ export function Composer({
   }, [text]);
 
   const send = async () => {
-    if (sending || (!text.trim() && !file)) return;
+    if (sending || busy || (!text.trim() && !file && !sourceId)) return;
     setSending(true);
     setErr(null);
     try {
-      await onSend(text.trim(), file);
+      await onSend(text.trim(), file, sourceId || undefined);
       setText("");
       setFile(null);
+      setSourceId("");
+      setShowSources(false);
     } catch (e) {
       setErr(String((e as Error).message));
     } finally {
       setSending(false);
     }
   };
+
+  const attachFile = (next: File) => {
+    setFile(next);
+    setSourceId("");
+    setShowSources(false);
+  };
+  const attachmentName = file?.name ?? sources?.find((doc) => doc.id === sourceId)?.name;
 
   return (
     <div className="composer-wrap">
@@ -71,21 +83,33 @@ export function Composer({
         onDrop={(e) => {
           e.preventDefault();
           const f = e.dataTransfer.files[0];
-          if (f) setFile(f);
+          if (f) attachFile(f);
         }}
       >
-        {file && (
+        {(attachmentName || sourceId) && (
           <div className="attach-chip">
-            <span>{file.name}</span>
-            <button className="x" onClick={() => setFile(null)} aria-label="첨부 빼기">×</button>
+            <span>{attachmentName ?? (sourceError ? "첨부할 자료를 불러오지 못했어요" : "자료 불러오는 중…")}</span>
+            <button className="x" onClick={() => { setFile(null); setSourceId(""); }} aria-label="첨부 빼기">×</button>
           </div>
+        )}
+        {showSources && (
+          <select className="select source-picker" aria-label="저장소에서 자료 선택" value={sourceId} onChange={(e) => {
+            setSourceId(e.target.value);
+            if (e.target.value) {
+              setFile(null);
+              setShowSources(false);
+            }
+          }}>
+            <option value="">{sourceError ?? (sources ? (sources.length ? "참고자료 선택" : "저장소에 자료가 없어요") : "불러오는 중…")}</option>
+            {sources?.map((doc) => <option key={doc.id} value={doc.id}>{doc.name}</option>)}
+          </select>
         )}
         <textarea
           ref={taRef}
           rows={1}
           autoFocus={autoFocus}
           value={text}
-          placeholder="예: 임베딩 영상 만들어 줘  ·  참고자료 PDF를 끌어다 놓으면 근거로 써요"
+          placeholder="예: 토큰을 웹 검색으로 조사해서 영상 만들어 줘"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -98,9 +122,14 @@ export function Composer({
           <button className="icon-btn" onClick={() => fileRef.current?.click()} title="참고자료 첨부 (PDF, PPTX)">
             <Icon name="clip" size={18} />
           </button>
-          <input ref={fileRef} type="file" accept=".pdf,.pptx" hidden onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          <input ref={fileRef} type="file" accept=".pdf,.pptx" hidden onChange={(e) => {
+            const next = e.target.files?.[0];
+            e.target.value = "";
+            if (next) attachFile(next);
+          }} />
+          <button className="btn sm ghost" aria-expanded={showSources} onClick={() => setShowSources(!showSources)}>저장소에서 선택</button>
           {err && <span className="err small">{err}</span>}
-          <button className="send" disabled={sending || busy || (!text.trim() && !file)} onClick={send} aria-label="보내기">
+          <button className="send" disabled={sending || busy || (!text.trim() && !file && !sourceId)} onClick={send} aria-label="보내기">
             <Icon name="send" size={17} />
           </button>
         </div>
@@ -109,20 +138,22 @@ export function Composer({
   );
 }
 
-export function NewChat({ onSend }: { onSend: (text: string, file: File | null) => Promise<void> }) {
+type SendMessage = (text: string, file: File | null, sourceId?: string) => Promise<void>;
+
+export function NewChat({ onSend, initialSourceId }: { onSend: SendMessage; initialSourceId?: string }) {
   return (
     <div className="newchat">
       <div className="newchat-inner">
         <h2>어떤 AI 개념을 영상으로 만들까요?</h2>
         <p className="muted">비전공자용 40~60초 세로 숏폼. 자료조사부터 최종 렌더까지 이 노트북에서 돌고, 중간 승인은 여기서 해요.</p>
-        <Composer onSend={onSend} autoFocus />
-        <div className="suggest">
+        <Composer onSend={onSend} initialSourceId={initialSourceId} autoFocus />
+        {!initialSourceId && <div className="suggest">
           {SUGGEST.map((c) => (
             <button key={c} className="chip" onClick={() => onSend(`${c} 영상 만들어 줘`, null)}>
               {c}
             </button>
           ))}
-        </div>
+        </div>}
       </div>
     </div>
   );
@@ -132,7 +163,7 @@ export function ChatThread({
   messages, thinking, jobs, onOpenJob, onSend, hint,
 }: {
   messages: Message[]; thinking: boolean; jobs: string[]; onOpenJob: (id: string) => void;
-  onSend: (text: string, file: File | null) => Promise<void>; hint?: string;
+  onSend: SendMessage; hint?: string;
 }) {
   const details = useJobDetails(jobs);
   const endRef = useRef<HTMLDivElement>(null);
@@ -271,7 +302,7 @@ function RunCard({ m, job, onOpenJob }: { m: Message; job?: JobDetail; onOpenJob
     <div className="msg agent">
       <div className={`card run ${live ? "live" : ""}`}>
         <div className="card-head">
-          <span className="run-title">{job.concept}</span>
+          <span className="run-title">{job.title ?? job.concept}</span>
           <span className={`pill ${live ? "run" : endTone(m.data.end_state) ?? tone(job.state)}`}>
             {live ? "실행 중" : ended ? stateLabel(m.data.end_state) : job.queued ? "대기열" : "멈춤"}
           </span>
@@ -382,6 +413,7 @@ function ApprovalCard({ m, job, latest }: { m: Message; job?: JobDetail; latest:
             {stage === "outline" && art.plan && <OutlineView plan={art.plan} job={job} />}
             {stage === "script" && art.script && (
               <ScriptView
+                job={job}
                 script={art.script}
                 review={art.review}
                 onHook={active ? (h) => { setMode("revise"); setFeedback((f) => (f ? f + "\n" : "") + `첫 문장을 이렇게: ${h}`); } : undefined}

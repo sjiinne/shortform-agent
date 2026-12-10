@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import stat
 from pathlib import Path
 
 # (키, 화면 이름, 끝났다고 보는 산출물(| 는 그중 하나), 승인 단계면 기다리는 상태)
@@ -82,15 +83,55 @@ def cost_summary(d: Path) -> dict:
     return {"total": data.get("total_usd", 0.0), "by_role": sorted(by_role.values(), key=lambda r: -r["usd"])}
 
 
+def job_cost(d: Path) -> float:
+    return (_read(d, "cost") or {}).get("total_usd", 0.0)
+
+
 def job_summary(row: dict, jobs_dir: Path, running: str | None, queued: list[str]) -> dict:
     d = jobs_dir / row["id"]
+    metadata = _read(d, "title")
+    title = metadata.get("title") if isinstance(metadata, dict) else None
     return {
-        "id": row["id"], "concept": row["concept"], "state": row["state"], "note": row.get("note") or "",
+        "id": row["id"], "concept": row["concept"], "title": title or row["concept"], "state": row["state"], "note": row.get("note") or "",
         "created_at": row["created_at"], "updated_at": row["updated_at"], "conv_id": row.get("conv_id"),
-        "cost": (_read(d, "cost") or {}).get("total_usd", 0.0),
+        "cost": job_cost(d),
         "running": running == row["id"], "queued": row["id"] in queued,
-        "has_final": (d / "final.mp4").exists(),
+        "has_final": (d / "final.mp4").is_file(),
         "awaiting": APPROVAL_STAGE.get(row["state"]),
+    }
+
+
+def original_production_cost(d: Path) -> float | None:
+    revision = _read(d, "revision")
+    if isinstance(revision, dict):
+        original_cost = revision.get("original_cost")
+        if isinstance(original_cost, (int, float)) and 0 <= original_cost < float("inf"):
+            return original_cost
+    return None
+
+
+def thumbnail_info(directory: Path) -> dict[str, str | None]:
+    thumbnail = directory / "thumbnail.jpg"
+    try:
+        info = thumbnail.stat()
+    except FileNotFoundError:
+        return {"thumbnail": None, "thumbnail_version": None}
+    if not stat.S_ISREG(info.st_mode):
+        return {"thumbnail": None, "thumbnail_version": None}
+    return {"thumbnail": thumbnail.name, "thumbnail_version": f"{info.st_mtime_ns}-{info.st_size}"}
+
+
+def gallery_video(summary: dict, jobs_dir: Path, featured: bool) -> dict:
+    d = jobs_dir / summary["id"]
+    inherited = original_production_cost(d)
+    known = inherited is not None or (_read(d, "cost") or {}).get("total_usd") is not None
+    return {
+        "id": summary["id"],
+        "concept": summary["concept"],
+        "title": summary.get("title") or summary["concept"],
+        "featured": featured,
+        **thumbnail_info(d),
+        "production_cost": summary["cost"] + (inherited or 0) if known else None,
     }
 
 
@@ -102,6 +143,9 @@ def job_detail(row: dict, jobs_dir: Path, running: str | None, queued: list[str]
     out["direct"] = (d / "direct.json").exists()
     out["stages"] = stages(d, row["state"], out["running"])
     out["cost_detail"] = cost_summary(d)
+    original_cost = original_production_cost(d)
+    if original_cost is not None:
+        out["original_cost"] = original_cost
     out["budget"] = cfg["budget"]["per_video_usd"]
     art = {name: _read(d, name) for name in
            ("research", "plan", "script", "review", "factcheck", "storyboard", "web_sources")}
@@ -115,4 +159,5 @@ def job_detail(row: dict, jobs_dir: Path, running: str | None, queued: list[str]
     out["preview_video"] = "preview/preview.mp4" if (d / "preview" / "preview.mp4").exists() else None
     out["final_video"] = "final.mp4" if (d / "final.mp4").exists() else None
     out["final_srt"] = "final.srt" if (d / "final.srt").exists() else None
+    out.update(thumbnail_info(d))
     return out

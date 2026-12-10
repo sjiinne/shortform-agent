@@ -1,0 +1,148 @@
+{
+  "concept": "도구 호출",
+  "core_idea": "AI는 도구를 직접 실행하지 않고, 미리 정해진 도구 중 무엇을 어떤 값으로 쓸지 적어 내면 프로그램이 실행한 뒤 결과를 받아 답에 활용한다.",
+  "summary": "도구 호출(Function Calling)은 LLM이 미리 정의된 함수(도구)를 구조화된 JSON 형식으로 호출해 달라고 요청하는 기능이다. 모델의 출력은 자연어 문장이 아니라 함수 이름과 인자이며, 예를 들어 날씨를 묻으면 get_weather 함수와 도시 값을 적어 낸다. 실제 실행은 모델이 아니라 우리 코드가 하고, 실행 결과를 모델에 돌려주면 모델이 최종 답을 만든다. 이 기능 덕분에 말만 하던 모델이 검색, 계산, API 호출을 요청하는 행동하는 에이전트로 확장된다.",
+  "facts": [
+    {
+      "id": "F1",
+      "statement": "도구 호출은 LLM이 미리 정해진 함수(도구)를 구조화된 JSON 형식으로 호출해 달라고 요청할 수 있게 하는 기능이다.",
+      "kind": "definition",
+      "source": "p.10",
+      "importance": 3
+    },
+    {
+      "id": "F2",
+      "statement": "모델은 도구를 직접 실행하지 않고, 어떤 도구를 어떤 값으로 부를지 요청만 한다.",
+      "kind": "key_point",
+      "source": "p.11",
+      "importance": 3
+    },
+    {
+      "id": "F3",
+      "statement": "사용할 수 있는 도구의 이름, 설명, 입력 형식은 개발자가 미리 정해서 모델에 알려준다.",
+      "kind": "key_point",
+      "source": "p.11",
+      "importance": 3
+    },
+    {
+      "id": "F4",
+      "statement": "실제 도구 실행은 모델이 아니라 우리 프로그램이 하고, 실행 결과를 모델에 돌려주면 모델이 최종 답을 만든다.",
+      "kind": "key_point",
+      "source": "p.11",
+      "importance": 3
+    },
+    {
+      "id": "F5",
+      "statement": "모델의 출력은 자연어 문장이 아니라 함수 이름과 인자이며, 예를 들어 날씨 질문에는 get_weather 함수와 도시 값 서울을 담은 요청이 나온다.",
+      "kind": "example",
+      "source": "p.10",
+      "importance": 2
+    },
+    {
+      "id": "F6",
+      "statement": "말로만 답하던 모델이 검색, 계산, API 호출을 요청할 수 있게 되어 텍스트 생성기에서 행동하는 에이전트로 확장된다.",
+      "kind": "key_point",
+      "source": "p.10",
+      "importance": 2
+    },
+    {
+      "id": "F7",
+      "statement": "LLM은 이해하고 추론하고 계획을 세울 수 있지만 말만 할 수 있고, 도구는 그 능력에 손발을 달아 실제 작업을 하게 해준다.",
+      "kind": "key_point",
+      "source": "p.6",
+      "importance": 2
+    },
+    {
+      "id": "F8",
+      "statement": "AI가 내 컴퓨터를 마음대로 조작할 수 있다는 것은 오해이며, 실제로는 미리 연결해 둔 도구만 프로그램을 거쳐서 쓸 수 있다.",
+      "kind": "misconception",
+      "source": "개념지식",
+      "importance": 2
+    },
+    {
+      "id": "F9",
+      "statement": "'Tool Calling'과 'Tool Use'는 Function Calling과 같은 개념을 부르는 다른 말이며, 원리는 같다.",
+      "kind": "misconception",
+      "source": "p.10",
+      "importance": 2
+    },
+    {
+      "id": "F10",
+      "statement": "필요하면 요청, 실행, 결과 반환 과정을 여러 번 반복하는 멀티스텝 방식으로 작업할 수 있다.",
+      "kind": "limit",
+      "source": "p.11",
+      "importance": 2
+    },
+    {
+      "id": "F11",
+      "statement": "Function Calling은 모델이 도구를 부르는 방법이며, 모델과 우리 코드 사이의 약속이다.",
+      "kind": "key_point",
+      "source": "p.37",
+      "importance": 2
+    },
+    {
+      "id": "F12",
+      "statement": "Function Calling 방식에서는 도구 실행 코드를 직접 작성해야 하며, 도구 등록부터 실행과 결과 반환까지 직접 구현한다.",
+      "kind": "limit",
+      "source": "p.37",
+      "importance": 2
+    },
+    {
+      "id": "F13",
+      "statement": "1차 호출에서 도구 목록을 함께 보내 모델의 요청서를 받고, 우리 코드가 인자를 읽어 실제 함수를 실행한 뒤 결과를 붙여 2차 호출하면 최종 답이 나온다.",
+      "kind": "key_point",
+      "source": "p.18",
+      "importance": 1
+    },
+    {
+      "id": "F14",
+      "statement": "MCP는 도구를 연결하고 공유하는 표준 규격이며, Function Calling과 경쟁이 아니라 보완 관계다.",
+      "kind": "key_point",
+      "source": "p.37",
+      "importance": 1
+    },
+    {
+      "id": "F15",
+      "statement": "도구 호출을 이해하려면 LLM에 대한 기본 지식이 필요하다.",
+      "kind": "prerequisite",
+      "source": "개념지식",
+      "importance": 2
+    }
+  ],
+  "lecture_items": [
+    {
+      "id": "L1",
+      "statement": "도구의 이름, 설명, 파라미터를 정의해 모델에 제공하며, 이 단계의 주체는 개발자다.",
+      "page": 11,
+      "quote": "이름· 설명· 파라미터"
+    },
+    {
+      "id": "L2",
+      "statement": "모델이 질문을 보고 어떤 도구를 어떤 인자로 부를지 JSON으로 반환하며, 이 단계의 주체는 모델이다.",
+      "page": 11,
+      "quote": "질문을보고'어떤도구를, 어떤인자로' 부를지"
+    },
+    {
+      "id": "L3",
+      "statement": "모델이 아니라 우리 코드가 실제 함수를 호출하며, 이 단계의 주체는 우리 코드다.",
+      "page": 11,
+      "quote": "모델이아니라'우리코드'"
+    },
+    {
+      "id": "L4",
+      "statement": "실행 결과를 모델에 돌려주면 모델이 최종 답변을 생성하며, 이 단계의 주체는 우리 코드에서 모델로 넘어간다.",
+      "page": 11,
+      "quote": "실행결과를모델에돌려줌"
+    }
+  ],
+  "lecture_coverage_uncertain": false,
+  "prerequisites": [
+    "LLM(대형 언어 모델)"
+  ],
+  "gaps": [
+    "2023년 OpenAI 도입 시점, 주요 모델 지원 목록, Ollama 호환 API 등은 시점에 따라 바뀌므로 영상에서 제외한다.",
+    "p.1, p.9 등 일부 페이지는 제목만 있고 세부 내용이 없어 근거로 쓰지 않았다.",
+    "JSON 스키마 작성법과 코드 구현 세부(json.loads, role 값 등)는 비전공자 대상 영상에 필요하지 않아 제외했다.",
+    "MCP의 initialize, tools/list, tools/call 등 세부 통신 절차는 이번 개념의 범위 밖이라 제외했다."
+  ]
+}

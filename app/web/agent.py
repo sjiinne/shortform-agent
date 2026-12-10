@@ -14,12 +14,18 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.adapters.llm import LLM, prompt
+from app.job import Job
 from app.knowledge import load_concepts
 from app.web.db import WebDB
 from app.web.runner import Runner
+from app.web.sources import SourceLibrary
 from app.web.views import APPROVAL_STAGE, TERMINAL
 
 log = logging.getLogger("chat")
+
+
+class VideoTitle(BaseModel):
+    title: str
 
 
 class SceneNote(BaseModel):
@@ -30,7 +36,10 @@ class SceneNote(BaseModel):
 class ChatAction(BaseModel):
     reply: str = Field(description="사용자에게 할 답. 한국어 존댓말 한두 문장")
     action: Literal["none", "start", "approve", "revise", "cancel", "stop", "resume"]
-    concept: str = Field("", description="start일 때 개념 이름")
+    concept: str = Field("", description="start일 때 조사에 사용할 개념 이름")
+    title: str = Field("", description="start일 때 시청자에게 보여 줄 영상 제목")
+    source_id: str = Field("", description="start에서 자동으로 고른 자료함 파일의 ID")
+    web_only: bool = Field(False, description="사용자가 웹 검색만으로 제작하라고 요청한 경우 True")
     direct: bool = Field(False, description="start일 때 개요 없이 바로 집필")
     feedback: str = Field("", description="revise일 때 사용자의 수정 요청 전체")
     scene_notes: list[SceneNote] = Field(default_factory=list, description="장면별 수정 요청(콘티·장면 검토)")
@@ -55,11 +64,13 @@ class ChatAgent:
     def __init__(self, cfg: dict, db: WebDB, runner: Runner, jobs_dir: Path):
         self.cfg, self.db, self.runner, self.jobs_dir = cfg, db, runner, jobs_dir
         self.llm = LLM(cfg)
+        self.sources = SourceLibrary(jobs_dir / "_sources")
 
     # ---- 진입점 ----
     def handle(self, conv_id: str, text: str, attachment: Path | None) -> None:
         conv_jobs = self.db.jobs(limit=20, conv_id=conv_id)
         try:
+            attachment = attachment or self._unused_attachment(conv_id)
             act = self._decide(conv_id, text, attachment, conv_jobs)
         except Exception as e:
             log.exception("채팅 해석 실패")
@@ -84,7 +95,8 @@ class ChatAgent:
         user = ("[이 대화의 작업]\n" + (self._jobs_context(conv_jobs) or "(없음)")
                 + "\n\n[최근 전체 작업 기록]\n" + self._history_context()
                 + "\n\n[지금까지 대화]\n" + ("\n".join(lines[-20:]) or "(처음)")
-                + (f"\n\n[이번 메시지 첨부] {attachment.name}" if attachment else "")
+                + (f"\n\n[사용자가 지정한 자료] {attachment.name}" if attachment else
+                   "\n\n[자료함 검색 결과]\n" + self.sources.search_context(text))
                 + f"\n\n[이번 메시지]\n{text}")
         ledger = ChatLedger(self.db, conv_id)
         return self.llm.structured(ledger, "chat", system, user, ChatAction, retries=1)
@@ -159,12 +171,20 @@ class ChatAgent:
             concept = act.concept.strip()
             if not concept:
                 return "어떤 개념의 영상을 만들지 알려 주세요."
-            source = attachment or self._unused_attachment(conv_id)
+            source = None if act.web_only else attachment or self.sources.path(act.source_id)
+            if source is None and act.source_id and not act.web_only:
+                return "선택한 자료를 찾지 못했어요. 자료를 다시 선택하거나 웹 검색만으로 제작을 요청해 주세요."
             job_id = self.runner.create_job(concept, source, conv_id, direct=act.direct)
-            conv = self.db.conversation(conv_id)
-            if conv and conv["title"] in ("새 대화", ""):
-                self.db.rename(conv_id, f"{concept} 영상")
+            title = " ".join(act.title.split())[:80]
+            if title and title != concept:
+                Job(job_id, concept, source or Path(""), self.jobs_dir).save("title", VideoTitle(title=title))
+            self.db.rename(conv_id, title or f"{concept} 영상")
             self.runner.enqueue(job_id)
+            if source is None and self.cfg["agents"].get("researcher", {}).get("mode") != "stub":
+                self.db.add_message(conv_id, "agent", "text", "웹 검색으로 영상의 근거를 찾습니다.", job_id=job_id)
+            elif source and attachment is None:
+                self.db.add_message(conv_id, "agent", "text",
+                                    f"자료함에서 「{source.name}」을 골라 사용합니다.", job_id=job_id)
             return None
         if target is None:
             return "대상 작업이 없어요. 먼저 영상을 요청해 주세요."
@@ -193,10 +213,13 @@ class ChatAgent:
 
     def _unused_attachment(self, conv_id: str) -> Path | None:
         """대화에서 앞서 올렸지만 아직 작업에 쓰지 않은 첨부."""
-        used = {j["source"] for j in self.db.jobs(limit=50, conv_id=conv_id)}
+        used = {}
+        for job in self.db.jobs(limit=50, conv_id=conv_id, include_deleted=True):
+            if job["source"]:
+                used.setdefault(job["source"], job["created_at"])
         for m in reversed(self.db.messages(conv_id)):
             path = m["data"].get("attachment_path")
-            if path and str(Path(path).resolve()) not in used and Path(path).exists():
+            if path and m["created_at"] > used.get(str(Path(path).resolve()), 0) and Path(path).is_file():
                 return Path(path)
         return None
 

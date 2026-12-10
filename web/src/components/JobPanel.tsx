@@ -3,7 +3,7 @@ import { api } from "../api";
 import { useData, useTick } from "../hooks";
 import type { JobDetail, LogEvent } from "../types";
 import { STATE_LABEL, usd, when } from "../util";
-import { FinalView, OutlineView, PreviewView, ScriptView, StoryboardView } from "./Artifacts";
+import { FinalView, OutlineView, PreviewView, ScriptView, StoryboardView, ThumbnailView } from "./Artifacts";
 import { ResumeButton } from "./Chat";
 import { Pill } from "./Conversations";
 import { Icon, StageIcon } from "./Icons";
@@ -35,11 +35,12 @@ function Actions({ job }: { job: JobDetail }) {
 }
 
 function DetailCard({ job, onOpenFull, onClose, actions = true }: { job: JobDetail; onOpenFull?: () => void; onClose?: () => void; actions?: boolean }) {
-  const pct = Math.min(100, (job.cost / job.budget) * 100);
+  const productionCost = job.cost + (job.original_cost ?? 0);
+  const pct = Math.min(100, (productionCost / job.budget) * 100);
   return (
     <section className="card">
       <div className="card-title">
-        <span className="row gap">{job.concept}<Pill state={job.state} running={job.running} queued={job.queued} /></span>
+        <span className="row gap">{job.title ?? job.concept}<Pill state={job.state} running={job.running} queued={job.queued} /></span>
         {onClose && <button className="icon-btn side-close" onClick={onClose} aria-label="닫기">×</button>}
       </div>
       <div className="kv">
@@ -47,7 +48,11 @@ function DetailCard({ job, onOpenFull, onClose, actions = true }: { job: JobDeta
         <span>시작</span><span>{when(job.created_at)}</span>
         <span>참고자료</span><span>{job.source_name ?? "없음 (웹 조사)"}</span>
         <span>방식</span><span>{job.direct ? "직접 집필" : "개요 → 대본"}</span>
-        <span>LLM 비용</span><span className="mono">{usd(job.cost)} / {usd(job.budget)}</span>
+        <span>{job.original_cost === undefined ? "LLM 비용" : "LLM 제작비 (원본 포함)"}</span>
+        <span className="mono">{usd(productionCost)} / {usd(job.budget)}</span>
+        {job.original_cost !== undefined && (
+          <><span>수정본 추가 비용</span><span className="mono">{usd(job.cost)}</span></>
+        )}
       </div>
       <div className="meter"><span style={{ width: `${pct}%` }} className={pct > 80 ? "hot" : ""} /></div>
       {job.note && <div className="flag flag-bad">{job.note}</div>}
@@ -115,6 +120,23 @@ export function JobCards({ jobId, onOpenFull, onClose }: { jobId: string; onOpen
   );
 }
 
+function DeleteCompletedJob({ job, onDeleted }: { job: JobDetail; onDeleted: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const remove = async () => {
+    if (!confirm(`「${job.title ?? job.concept}」 작업을 삭제할까요? 작업 기록과 영상 링크에서 사라지며 사용한 비용은 집계에 남습니다.`)) return;
+    setBusy(true);
+    try {
+      await api.del(`/api/jobs/${job.id}`);
+      onDeleted();
+    } catch (e) {
+      alert((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <button className="btn sm danger" disabled={busy} onClick={remove}>작업 삭제</button>;
+}
+
 /** 작업 기록의 상세 화면 */
 export function JobView({ jobId, go }: { jobId: string; go: (to: string) => void }) {
   const { data: job, error } = useData<JobDetail>(`/api/jobs/${jobId}`);
@@ -122,14 +144,17 @@ export function JobView({ jobId, go }: { jobId: string; go: (to: string) => void
     <div className="page">
       <header className="page-head">
         <button className="icon-btn" onClick={() => go("/jobs")} aria-label="작업 기록으로"><Icon name="back" /></button>
-        <h1>{job?.concept ?? "작업"}</h1>
+        <h1>{job?.title ?? job?.concept ?? "작업"}</h1>
         {job && <Pill state={job.state} running={job.running} queued={job.queued} />}
         <span className="grow" />
         {job && <Actions job={job} />}
+        {!error && job?.state === "DONE" && !job.running && !job.queued && (
+          <DeleteCompletedJob key={job.id} job={job} onDeleted={() => go("/jobs")} />
+        )}
         {job?.conv_id && <button className="btn sm primary" onClick={() => go(`/c/${job.conv_id}`)}>대화 열기</button>}
       </header>
       {error && <div className="card err">{error}</div>}
-      {job && (
+      {job && !error && (
         <div className="job-grid">
           <div className="col">
             <DetailCard job={job} actions={false} />
@@ -154,6 +179,7 @@ function Outputs({ job }: { job: JobDetail }) {
     ["script", "대본", !!a.script],
     ["storyboard", "콘티", !!a.storyboard],
     ["video", "영상", !!(job.preview_video || job.previews.length || job.final_video)],
+    ["thumbnail", "썸네일", !!job.thumbnail],
   ];
   return (
     <div className="outputs">
@@ -179,9 +205,10 @@ function Outputs({ job }: { job: JobDetail }) {
                 </div>
               )}
               {k === "outline" && a.plan && <OutlineView plan={a.plan} job={job} />}
-              {k === "script" && a.script && <ScriptView script={a.script} review={a.review} />}
+              {k === "script" && a.script && <ScriptView job={job} script={a.script} review={a.review} />}
               {k === "storyboard" && a.storyboard && <StoryboardView board={a.storyboard} script={a.script} />}
               {k === "video" && (job.final_video ? <FinalView job={job} /> : <PreviewView job={job} />)}
+              {k === "thumbnail" && <ThumbnailView job={job} />}
             </div>
           )}
         </section>

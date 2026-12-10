@@ -4,7 +4,7 @@ from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from app.job import Job
 from app.orchestrator import Pipeline
@@ -76,10 +76,30 @@ class IllustrationTest(unittest.TestCase):
             pipe.cfg = {"illustration": {"model": "model", "max_per_video": 1},
                         "agents": {"storyboarder": {"mode": "llm"}}, "budget": {"per_video_usd": .55}}
             pipe.llm = Mock()
+            job.save("specs", [spec])
             pipe._html_build = Mock(return_value=(job.dir, [spec], {}))
-            with patch.object(hyper, "reference_frame", side_effect=OSError), patch.object(
+            with patch.object(hyper, "reference_frame", side_effect=OSError) as reference_frame, patch.object(
                     illustration, "generate_once") as call:
                 pipe._prepare_illustrations(job)
             self.assertEqual(call.call_count, 1)
             self.assertEqual(call.call_args.args[1], 4)
             self.assertIn("창밖을 보는 사람", call.call_args.args[4])
+
+            self.assertIn("구도", call.call_args.args[4])
+            self.assertNotIn("y=0", call.call_args.args[4])
+            self.assertEqual(call.call_args.args[5], b"")
+            reference_frame.assert_not_called()
+            pipe._html_build.assert_not_called()
+
+    def test_hook_dialogue_prefers_the_less_busy_band(self):
+        chapters = hyper._chapters()
+        with tempfile.TemporaryDirectory() as tmp:
+            asset = Path(tmp) / "art.png"
+            picture = Image.new("RGB", (108, 192), "#f1e7d6")
+            draw = ImageDraw.Draw(picture)
+            for x in range(10, 100, 6):
+                draw.line((x, 12, x, 60), fill="#2c4845", width=2)
+            picture.save(asset)
+            self.assertEqual(chapters.hook_dialogue_top(asset), 890)
+            picture.transpose(Image.Transpose.FLIP_TOP_BOTTOM).save(asset)
+            self.assertEqual(chapters.hook_dialogue_top(asset), 120)

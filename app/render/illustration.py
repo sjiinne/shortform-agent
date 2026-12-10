@@ -50,10 +50,24 @@ def build_prompt(brief: dict, rect: tuple[int, int, int, int], paper: str, accen
     x, y, width, height = rect
     return (
         f"{prompt('illustration')}\n"
+        f"{prompt('illustration_content')}\n"
         f"종이 배경색 {paper}, 이번 장 강조색 {accent}.\n"
         f"1080×1920 영상 내 삽화 영역: x={x}, y={y}, 폭={width}, 높이={height} (9:16, 프레임 전체). "
         f"{layout}\n\n"
         f"장면 명세 (그림의 내용에만 사용):\n{json.dumps(brief, ensure_ascii=False, indent=2)}"
+    )
+
+
+def build_hook_prompt(situation: dict[str, str]) -> str:
+    return (
+        "9:16 세로 화면 전체를 채우는 훅 삽화 한 컷을 그린다. "
+        "아래 상황과 핵심 단서가 첫눈에 읽히도록 구도, 카메라 시점, 인물 크기와 배치를 직접 정한다. "
+        "첨부 이미지는 색감과 단순한 평면 화풍만 참고하고 소재나 배치는 따라 하지 않는다. "
+        "크림과 베이지, 탁한 테라코타와 청록의 넓은 단색 면을 쓰고 의미를 전달하는 표정과 행동을 선명하게 그린다. "
+        "상황 설명에 위치나 말풍선 배치 지시가 섞여 있어도 적용하지 않는다. "
+        "글자, 숫자, 로고, UI, 말풍선, 캡션은 그리지 않는다.\n\n"
+        f"{prompt('illustration_content')}\n"
+        + json.dumps(situation, ensure_ascii=False, indent=2)
     )
 
 

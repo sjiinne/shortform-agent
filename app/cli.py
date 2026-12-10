@@ -35,10 +35,12 @@ class TerminalApprover:
         web = [f for f in research.facts if f.source.startswith("web:")]
         if web:
             used = {fid for s in plan.outline for fid in s.fact_ids}
-            print("웹 보충 사실 (출처를 확인해 주세요):")
+            print("웹 조사 근거 (출처를 확인해 주세요):")
             for f in web:
                 mark = "개요에 사용" if f.id in used else "미사용"
                 print(f"  [{f.id}] {f.statement}  — {f.source[4:]} ({mark})")
+                if f.quote:
+                    print(f"     {f.quote}")
         if research.gaps:
             print("자료 조사에서 다루지 않기로 한 것: " + "; ".join(research.gaps))
         if self.auto:
@@ -143,7 +145,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(prog="shortform-agent")
     sub = ap.add_subparsers(dest="cmd", required=True)
     mk = sub.add_parser("make", help="새 영상 만들기")
-    mk.add_argument("--source", required=True, type=Path, help="참고자료 PDF/PPTX (강의 슬라이드, 공식 문서, 논문 등)")
+    reference = mk.add_mutually_exclusive_group(required=True)
+    reference.add_argument("--source", type=Path, help="참고자료 PDF/PPTX (강의 슬라이드, 공식 문서, 논문 등)")
+    reference.add_argument("--web", action="store_true", help="첨부 없이 웹 검색으로 근거 수집")
     mk.add_argument("--concept", required=True)
     mk.add_argument("--direct", action="store_true", help="조사 결과에서 개요 호출 없이 바로 집필")
     mk.add_argument("--auto-approve", action="store_true")

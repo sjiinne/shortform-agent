@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { useData } from "../hooks";
 import type { Conv, JobSummary, Message } from "../types";
@@ -10,21 +10,32 @@ import { JobCards } from "./JobPanel";
 type ConvData = { conversation: Conv; messages: Message[]; jobs: JobSummary[]; thinking: boolean };
 
 /** 대화 화면: 대화 목록 | 채팅 | 작업 정보 카드 (3단) */
-export function ConversationsPage({ cid, convs, go }: { cid: string | null; convs: Conv[] | null; go: (to: string) => void }) {
+export function ConversationsPage({ cid, sourceId, convs, go }:
+  { cid: string | null; sourceId?: string; convs: Conv[] | null; go: (to: string) => void }) {
   const isNew = cid === "new" || !cid;
   const { data: conv, error } = useData<ConvData>(!isNew ? `/api/conversations/${cid}` : null);
   const [q, setQ] = useState("");
   const [panelJob, setPanelJob] = useState<string | null>(null);
   const [sideOpen, setSideOpen] = useState(false);
+  const chatPane = useRef<HTMLElement>(null);
 
   useEffect(() => { setPanelJob(null); setSideOpen(false); }, [cid]);
 
-  const send = async (text: string, file: File | null) => {
+  const openNewRequest = () => {
+    if (cid === "new" && !sourceId) {
+      chatPane.current?.querySelector("textarea")?.focus();
+    } else {
+      go("/c/new");
+    }
+  };
+
+  const send = async (text: string, file: File | null, selectedSourceId?: string) => {
     let id = isNew ? null : cid;
     if (!id) id = (await api.post<{ id: string }>("/api/conversations")).id;
     const fd = new FormData();
     fd.append("text", text);
     if (file) fd.append("file", file);
+    if (selectedSourceId) fd.append("source_id", selectedSourceId);
     await api.post(`/api/conversations/${id}/messages`, fd);
     if (isNew) go(`/c/${id}`);
   };
@@ -33,7 +44,7 @@ export function ConversationsPage({ cid, convs, go }: { cid: string | null; conv
   const running = conv?.jobs.find((j) => j.running || j.queued);
   const awaiting = conv?.jobs.find((j) => j.awaiting && !j.running && !j.queued);
   const hint = running
-    ? `${running.concept} ${running.running ? "실행 중" : "대기열"} · “멈춰 줘”라고 하면 이 단계가 끝난 뒤 멈춰요`
+    ? `${running.title ?? running.concept} ${running.running ? "실행 중" : "대기열"} · “멈춰 줘”라고 하면 이 단계가 끝난 뒤 멈춰요`
     : awaiting
       ? `${stateLabel(awaiting.state)} · 카드에서 승인하거나 채팅으로 고칠 점을 말해 주세요`
       : undefined;
@@ -51,11 +62,11 @@ export function ConversationsPage({ cid, convs, go }: { cid: string | null; conv
         </label>
       </header>
 
-      <div className={`convo-grid ${cid && !isNew ? "has-chat" : ""} ${sideOpen ? "side-open" : ""}`}>
+      <div className={`convo-grid ${cid ? "has-chat" : ""} ${sideOpen ? "side-open" : ""}`}>
         <section className="card inbox">
           <div className="card-title">
             <span>대화 목록</span>
-            <button className="btn sm primary" onClick={() => go("/c/new")}><Icon name="plus" size={14} />새 요청</button>
+            <button className="btn sm primary" onClick={openNewRequest}><Icon name="plus" size={14} />새 요청</button>
           </div>
           <div className="inbox-list">
             {list.map((c) => (
@@ -77,9 +88,17 @@ export function ConversationsPage({ cid, convs, go }: { cid: string | null; conv
           </div>
         </section>
 
-        <section className="card chat">
+        <section className="card chat" ref={chatPane}>
           {isNew ? (
-            <NewChat onSend={send} />
+            <>
+              {cid === "new" && (
+                <div className="chat-head new-request-head">
+                  <button className="icon-btn back" onClick={() => go("/c")} aria-label="목록으로"><Icon name="back" /></button>
+                  <span className="chat-title">새 요청</span>
+                </div>
+              )}
+              <NewChat key={sourceId ?? cid ?? "inbox"} onSend={send} initialSourceId={sourceId} />
+            </>
           ) : error ? (
             <div className="empty err">{error}</div>
           ) : !conv ? (
@@ -93,7 +112,7 @@ export function ConversationsPage({ cid, convs, go }: { cid: string | null; conv
                 <span className="grow" />
                 {conv.jobs.length > 1 && (
                   <select className="select" value={currentJob ?? ""} onChange={(e) => setPanelJob(e.target.value)}>
-                    {conv.jobs.map((j) => <option key={j.id} value={j.id}>{j.concept} · {stateLabel(j.state, j.running, j.queued)}</option>)}
+                    {conv.jobs.map((j) => <option key={j.id} value={j.id}>{j.title ?? j.concept} · {stateLabel(j.state, j.running, j.queued)}</option>)}
                   </select>
                 )}
                 {currentJob && (
@@ -122,7 +141,7 @@ export function ConversationsPage({ cid, convs, go }: { cid: string | null; conv
               <p className="muted small">채팅으로 영상을 요청하면 여기에 진행 단계, 비용, 산출물이 보여요.</p>
               <div className="kv">
                 <span>예시</span><span>임베딩 영상 만들어 줘</span>
-                <span>참고자료</span><span>PDF, PPTX 첨부 (없으면 웹 조사)</span>
+                <span>참고자료</span><span>PDF·PPTX 업로드 또는 저장소에서 선택</span>
                 <span>승인</span><span>개요 · 대본 · 콘티 · 장면</span>
               </div>
             </section>
